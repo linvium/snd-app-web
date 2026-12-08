@@ -9,3 +9,10 @@ export {
   safeNextPath,
   takeAuthNext,
 } from './auth.redirect'
+export {
+  EMAIL_CODE_LENGTH,
+  emailChangeErrorMessage,
+  needsNotificationEmail,
+  normalizeEmail,
+  validateEmailCode,
+} from './email-change'

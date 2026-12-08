@@ -1,3 +1,4 @@
+import { clearBrowserAuthCookies, isDeadSessionError } from '@/lib/supabase/auth-cookies'
 import { createClient } from '@/lib/supabase/client'
 import type {
   SignUpInput,
@@ -113,6 +114,39 @@ export const authService = {
       ? await supabase.auth.resend({ type: 'sms', phone })
       : await supabase.auth.resend({ type: 'signup', email: (email ?? '').trim().toLowerCase() })
     if (error) throw error
+  },
+
+  /** Sends a 6-digit code to `email` (template "Change email address"). */
+  requestEmailChange: async (email: string) => {
+    const supabase = getClient()
+    const { error } = await supabase.auth.updateUser({ email: email.trim().toLowerCase() })
+    if (error) throw error
+  },
+
+  /** Confirms the code; the auth trigger then copies the address to public.users. */
+  verifyEmailChange: async (email: string, token: string) => {
+    const supabase = getClient()
+    const { data, error } = await supabase.auth.verifyOtp({
+      email: email.trim().toLowerCase(),
+      token: token.trim(),
+      type: 'email_change',
+    })
+    if (error) throw error
+    return data
+  },
+
+  /**
+   * Checks a stored session against the auth server. A revoked session (for
+   * example after the account was deleted) is cleared and `false` returned;
+   * network problems keep the session (`true`).
+   */
+  validateSession: async (): Promise<boolean> => {
+    const supabase = getClient()
+    const { error } = await supabase.auth.getUser()
+    if (!error || !isDeadSessionError(error)) return true
+    await supabase.auth.signOut({ scope: 'local' }).catch(() => undefined)
+    clearBrowserAuthCookies()
+    return false
   },
 
   getSession: async () => {

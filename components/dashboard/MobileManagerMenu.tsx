@@ -25,13 +25,13 @@ const ICONS: Record<Exclude<ManagerNavKey, 'overview'>, LucideIcon> = {
 const LABELS: Partial<Record<ManagerNavKey, string>> = {
   listings: 'Moji oglasi',
   rentals: 'Moji najmovi',
-  billing: 'Pretplata i krediti',
+  billing: 'Krediti',
   settings: 'Podešavanja',
 }
 
 /**
  * On phones the manager rail is gone and the bottom nav only reaches Zahtevi
- * and Omiljeni, so Najmovi, Pretplata and Podešavanja had no way in at all.
+ * and Omiljeni, so Najmovi, Krediti and Podešavanja had no way in at all.
  * This list is the phone's way into every section of the manager.
  */
 export function MobileManagerMenu() {

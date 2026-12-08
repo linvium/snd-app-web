@@ -2,12 +2,14 @@
 
 import { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { CircleCheckBigIcon, CrosshairIcon, ShieldCheckIcon } from 'lucide-react'
+import { CircleCheckBigIcon, CrosshairIcon, MailIcon, ShieldCheckIcon } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { TextField } from '@/components/ui/text-field'
 import { AddressSearchField } from '@/components/location/AddressSearchField'
+import { NotificationEmailForm } from '@/components/profile/NotificationEmailForm'
 import { useAddLocation, useCurrentUser, useUpdateProfile } from '@/hooks/user'
 import { takeAuthNext } from '@/lib/auth/auth.redirect'
+import { needsNotificationEmail } from '@/lib/auth/email-change'
 import { SETTINGS_VERIFICATION } from '@/lib/profiles'
 import { cn } from '@/lib/utils'
 
@@ -19,7 +21,7 @@ interface Place {
   lng: number
 }
 
-type Step = 1 | 2 | 3
+type Step = 1 | 'email' | 2 | 3
 
 const NAME_MAX = 100
 
@@ -30,6 +32,9 @@ export default function WelcomeOnboardingPage() {
   const { data: currentUser } = useCurrentUser()
 
   const [step, setStep] = useState<Step>(1)
+  // Decided once, when step 1 is left: confirming the address mid-flow must not
+  // renumber the steps under the user.
+  const [withEmailStep, setWithEmailStep] = useState(false)
   const [firstName, setFirstName] = useState('')
   const [lastName, setLastName] = useState('')
   const [addressText, setAddressText] = useState('')
@@ -105,16 +110,21 @@ export default function WelcomeOnboardingPage() {
         })
       }
 
-      setStep(2)
+      const wantsEmail = needsNotificationEmail(currentUser)
+      setWithEmailStep(wantsEmail)
+      setStep(wantsEmail ? 'email' : 2)
     } catch {
       setFormError('Greška pri čuvanju. Pokušaj ponovo.')
     }
   }
 
+  const stepNumber =
+    step === 1 ? 1 : step === 'email' ? 2 : withEmailStep ? step + 1 : step
+
   return (
     <div>
       <p className="mb-5 text-center text-[13px] font-medium text-muted-foreground" data-testid="onboarding-step">
-        Korak {step} od 3
+        Korak {stepNumber} od {withEmailStep ? 4 : 3}
       </p>
 
       {step === 1 ? (
@@ -213,6 +223,31 @@ export default function WelcomeOnboardingPage() {
             Nastavi
           </Button>
         </form>
+      ) : null}
+
+      {step === 'email' ? (
+        <div className="flex flex-col gap-5" data-testid="onboarding-email-step">
+          <div className="text-center">
+            <div
+              className="mx-auto mb-5 grid size-12 place-items-center rounded-lg bg-brand-50 text-brand-600"
+              aria-hidden
+            >
+              <MailIcon className="size-7" strokeWidth={1.8} />
+            </div>
+            <h1 className="mb-2 text-2xl font-normal tracking-[-0.02em] text-card-foreground">
+              Dodaj mejl za obaveštenja
+            </h1>
+            <p className="m-0 text-[15px] leading-normal text-muted-foreground">
+              Registrovao si se brojem telefona. Ako dodaš mejl, javićemo ti kad stigne novi zahtev,
+              poruka ili potvrda rezervacije. Možeš i kasnije, u podešavanjima profila.
+            </p>
+          </div>
+          <NotificationEmailForm
+            onDone={() => setStep(2)}
+            onSkip={() => setStep(2)}
+            skipLabel="Preskoči za sada"
+          />
+        </div>
       ) : null}
 
       {step === 2 ? (

@@ -5,43 +5,34 @@ import Link from 'next/link'
 import { useSearchParams } from 'next/navigation'
 import {
   CheckCircle2Icon,
+  ChevronLeftIcon,
+  ChevronRightIcon,
   CoinsIcon,
-  CreditCardIcon,
   Loader2Icon,
   XCircleIcon,
   type LucideIcon,
 } from 'lucide-react'
 import { toast } from 'sonner'
 
-import { PricingPlans } from '@/components/billing/PricingPlans'
+import { CreditPacks } from '@/components/billing/CreditPacks'
 import { Button } from '@/components/ui/button'
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog'
 import { Skeleton } from '@/components/ui/skeleton'
 import {
   useBillingCatalog,
   useBillingOrder,
   useBillingSummary,
-  useCancelSubscription,
   useConfirmBillingOrder,
+  useCreditHistory,
 } from '@/hooks/billing'
 import {
   BILLING_PATH,
   BILLING_TOKEN_RE,
   MANUAL_BILLING_CONFIRM,
+  creditHistoryPageCount,
   creditTransactionLabel,
   formatBillingDate,
   formatCreditCount,
   formatCreditDelta,
-  formatListingCount,
-  slotUsage,
-  subscriptionRenewalCopy,
 } from '@/lib/billing'
 import { ApiError } from '@/lib/search'
 import { cn } from '@/lib/utils'
@@ -118,11 +109,7 @@ function OrderNotice({ token, returned }: { token: string; returned: 'success' |
         tone="ok"
         icon={CheckCircle2Icon}
         title="Uplata je prošla"
-        detail={
-          data.kind === 'credits'
-            ? `Na nalog je dodato ${formatCreditCount(data.credits ?? 0)}.`
-            : `Pretplata ${data.item_name ?? ''} je aktivna.`
-        }
+        detail={`Na nalog je dodato ${formatCreditCount(data.credits ?? 0)}.`}
       />
     )
   }
@@ -186,83 +173,6 @@ function CardHeading({ icon: Icon, children }: { icon: LucideIcon; children: Rea
   )
 }
 
-function SubscriptionCard({ summary, onCancel }: { summary: BillingSummary; onCancel: () => void }) {
-  const subscription = summary.subscription
-  const usage = slotUsage(summary)
-
-  if (!subscription || !usage) {
-    return (
-      <section
-        data-testid="billing-subscription"
-        data-state="none"
-        className="flex flex-col rounded-xl border border-border bg-card p-5"
-      >
-        <CardHeading icon={CreditCardIcon}>Pretplata</CardHeading>
-        <p className="mt-3 mb-0 text-base font-semibold text-card-foreground">Nemaš aktivnu pretplatu</p>
-        <p className="mt-1 mb-4 text-[13px] leading-relaxed text-muted-foreground">
-          Pretplata pokriva više objavljenih oglasa odjednom za fiksnu mesečnu cenu.
-        </p>
-        <div className="mt-auto">
-          <Button asChild size="sm" variant="secondary">
-            <Link href="#plans">Pogledaj pakete</Link>
-          </Button>
-        </div>
-      </section>
-    )
-  }
-
-  return (
-    <section
-      data-testid="billing-subscription"
-      data-state={subscription.cancel_at_period_end ? 'cancelling' : 'active'}
-      className="flex flex-col rounded-xl border border-border bg-card p-5"
-    >
-      <CardHeading icon={CreditCardIcon}>Pretplata</CardHeading>
-      <p className="mt-3 mb-0 flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
-        <span className="text-base font-semibold text-card-foreground" data-testid="billing-plan-name">
-          {subscription.plan_name}
-        </span>
-        <span className="text-[13px] text-muted-foreground">{subscriptionRenewalCopy(subscription)}</span>
-      </p>
-
-      <div className="mt-4">
-        <div className="flex justify-between gap-3 text-[13px]">
-          <span className="text-muted-foreground">Objavljeni oglasi na pretplati</span>
-          <span className="font-medium text-card-foreground" data-testid="billing-slot-usage">
-            {usage.used} od {usage.limit}
-          </span>
-        </div>
-        <div
-          role="progressbar"
-          aria-label="Iskorišćena mesta u pretplati"
-          aria-valuemin={0}
-          aria-valuemax={usage.limit}
-          aria-valuenow={usage.used}
-          className="mt-1.5 h-2 overflow-hidden rounded-full bg-muted"
-        >
-          <div
-            className={cn('h-full rounded-full', usage.remaining === 0 ? 'bg-warning' : 'bg-brand-500')}
-            style={{ width: `${usage.percent}%` }}
-          />
-        </div>
-        <p className="mt-1.5 mb-0 text-[12px] text-muted-foreground">
-          {usage.remaining > 0
-            ? `Slobodno još ${formatListingCount(usage.remaining)}.`
-            : 'Sva mesta su popunjena - sledeći oglas troši kredit.'}
-        </p>
-      </div>
-
-      {!subscription.cancel_at_period_end ? (
-        <div className="mt-4">
-          <Button size="sm" variant="outline" data-testid="billing-cancel-subscription" onClick={onCancel}>
-            Otkaži pretplatu
-          </Button>
-        </div>
-      ) : null}
-    </section>
-  )
-}
-
 function CreditsCard({ summary }: { summary: BillingSummary }) {
   return (
     <section data-testid="billing-credits" className="flex flex-col rounded-xl border border-border bg-card p-5">
@@ -285,17 +195,41 @@ function CreditsCard({ summary }: { summary: BillingSummary }) {
   )
 }
 
-function CreditHistory({ summary }: { summary: BillingSummary }) {
-  if (summary.transactions.length === 0) return null
+/**
+ * What happened to the owner's credits, newest first, five at a time - a busy
+ * owner can have hundreds of movements, and the page should not grow with them.
+ */
+function CreditHistory() {
+  const [page, setPage] = useState(1)
+  const history = useCreditHistory(page)
+
+  if (history.isPending) return <Skeleton className="h-40 w-full rounded-xl" />
+  if (history.isError || !history.data) {
+    return <p className="m-0 text-sm text-destructive">Istorija kredita trenutno nije dostupna.</p>
+  }
+
+  const { items, total, page_size: pageSize } = history.data
+  if (total === 0) return null
+
+  const pages = creditHistoryPageCount(total, pageSize)
+  const current = Math.min(page, pages)
 
   return (
-    <section data-testid="billing-history" className="overflow-hidden rounded-xl border border-border bg-card">
+    <section
+      data-testid="billing-history"
+      aria-busy={history.isFetching}
+      className="overflow-hidden rounded-xl border border-border bg-card"
+    >
       <h2 className="m-0 border-b border-border px-5 py-3 text-sm font-semibold text-card-foreground">
         Istorija kredita
       </h2>
-      <ul className="m-0 list-none divide-y divide-border p-0">
-        {summary.transactions.map((transaction) => (
-          <li key={transaction.id} className="flex items-center justify-between gap-3 px-5 py-3 text-sm">
+      <ul className={cn('m-0 list-none divide-y divide-border p-0', history.isFetching && 'opacity-60')}>
+        {items.map((transaction) => (
+          <li
+            key={transaction.id}
+            data-testid="billing-history-row"
+            className="flex items-center justify-between gap-3 px-5 py-3 text-sm"
+          >
             <span className="min-w-0">
               <span className="block truncate text-card-foreground">{creditTransactionLabel(transaction)}</span>
               <span className="block text-[12px] text-muted-foreground">
@@ -313,13 +247,43 @@ function CreditHistory({ summary }: { summary: BillingSummary }) {
           </li>
         ))}
       </ul>
+      {pages > 1 ? (
+        <nav
+          aria-label="Strane istorije kredita"
+          className="flex items-center justify-between gap-3 border-t border-border px-5 py-2.5"
+        >
+          <Button
+            size="sm"
+            variant="ghost"
+            data-testid="billing-history-newer"
+            disabled={current <= 1 || history.isFetching}
+            onClick={() => setPage(current - 1)}
+          >
+            <ChevronLeftIcon className="size-4" aria-hidden />
+            Novije
+          </Button>
+          <span className="text-[13px] text-muted-foreground" data-testid="billing-history-page">
+            {current} / {pages}
+          </span>
+          <Button
+            size="sm"
+            variant="ghost"
+            data-testid="billing-history-older"
+            disabled={current >= pages || history.isFetching}
+            onClick={() => setPage(current + 1)}
+          >
+            Starije
+            <ChevronRightIcon className="size-4" aria-hidden />
+          </Button>
+        </nav>
+      ) : null}
     </section>
   )
 }
 
 /**
- * The owner's billing page: the plan they are on, how full it is, their
- * credits, what they spent them on, and the price list to buy more.
+ * The owner's billing page: their credits, the price list to buy more, and -
+ * below it - what they spent them on.
  */
 export function BillingOverview() {
   const params = useSearchParams()
@@ -329,14 +293,11 @@ export function BillingOverview() {
 
   const summary = useBillingSummary()
   const catalog = useBillingCatalog()
-  const cancel = useCancelSubscription()
-  const [cancelOpen, setCancelOpen] = useState(false)
-  const periodEnd = formatBillingDate(summary.data?.subscription?.current_period_end)
 
   return (
     <div className="flex flex-col gap-6" data-testid="billing-overview">
       <div>
-        <h1 className="m-0 hidden text-[22px] font-normal text-foreground lg:block">Pretplata i krediti</h1>
+        <h1 className="m-0 hidden text-[22px] font-normal text-foreground lg:block">Krediti</h1>
         <p className="mt-1 mb-0 text-sm text-muted-foreground">
           Iznajmljivanje je besplatno - plaćaš samo objavljivanje oglasa.
         </p>
@@ -347,25 +308,18 @@ export function BillingOverview() {
       ) : null}
 
       {summary.isPending ? (
-        <div className="grid gap-4 md:grid-cols-2">
-          <Skeleton className="h-44 w-full rounded-xl" />
-          <Skeleton className="h-44 w-full rounded-xl" />
-        </div>
+        <Skeleton className="h-44 w-full rounded-xl md:max-w-[calc(50%-0.5rem)]" />
       ) : summary.isError || !summary.data ? (
-        <p className="m-0 text-sm text-destructive">Nismo mogli da učitamo pretplatu i kredite. Pokušaj ponovo.</p>
+        <p className="m-0 text-sm text-destructive">Nismo mogli da učitamo kredite. Pokušaj ponovo.</p>
       ) : (
-        <>
-          <div className="grid gap-4 md:grid-cols-2">
-            <SubscriptionCard summary={summary.data} onCancel={() => setCancelOpen(true)} />
-            <CreditsCard summary={summary.data} />
-          </div>
-          <CreditHistory summary={summary.data} />
-        </>
+        <div className="grid gap-4 md:grid-cols-2">
+          <CreditsCard summary={summary.data} />
+        </div>
       )}
 
       <div className="mt-2">
         {catalog.data ? (
-          <PricingPlans plans={catalog.data.plans} packs={catalog.data.packs} loginNext={BILLING_PATH} />
+          <CreditPacks packs={catalog.data.packs} loginNext={BILLING_PATH} />
         ) : catalog.isError ? (
           <p className="m-0 text-sm text-destructive">Cenovnik trenutno nije dostupan.</p>
         ) : (
@@ -373,42 +327,7 @@ export function BillingOverview() {
         )}
       </div>
 
-      <Dialog open={cancelOpen} onOpenChange={setCancelOpen}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>Otkazati pretplatu?</DialogTitle>
-            <DialogDescription>
-              Pretplata se neće obnoviti i važi do {periodEnd ?? 'kraja plaćenog perioda'}. Posle toga
-              se oglasi preko limita arhiviraju, a krediti ostaju tvoji.
-            </DialogDescription>
-          </DialogHeader>
-          <DialogFooter>
-            <Button type="button" variant="outline" onClick={() => setCancelOpen(false)}>
-              Zadrži pretplatu
-            </Button>
-            <Button
-              type="button"
-              variant="danger"
-              data-testid="billing-cancel-confirm"
-              loading={cancel.isPending}
-              onClick={() =>
-                cancel.mutate(undefined, {
-                  onSuccess: () => {
-                    setCancelOpen(false)
-                    toast.success('Pretplata je otkazana.')
-                  },
-                  onError: (error) =>
-                    toast.error(
-                      error instanceof ApiError ? error.message : 'Pretplata nije otkazana. Pokušaj ponovo.'
-                    ),
-                })
-              }
-            >
-              Otkaži pretplatu
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      <CreditHistory />
     </div>
   )
 }

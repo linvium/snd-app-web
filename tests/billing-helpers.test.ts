@@ -10,14 +10,15 @@ import {
   formatListingCount,
   isCreditLadderValid,
   isListingLimitDbError,
+  CREDIT_HISTORY_PAGE_SIZE,
+  creditHistoryPageCount,
+  LISTING_LIMIT_MESSAGE,
   parseBillingOrderInput,
-  planPricePerListingMinor,
+  parseHistoryPage,
   publishEntitlement,
   publishEntitlementCopy,
-  slotUsage,
-  subscriptionRenewalCopy,
 } from '@/lib/billing/billing.helpers'
-import type { ActiveSubscription, BillingSummary, CreditPack } from '@/types/billing'
+import type { BillingSummary, CreditPack } from '@/types/billing'
 
 // The packs the billing migration seeds.
 const PACKS: CreditPack[] = [
@@ -27,26 +28,10 @@ const PACKS: CreditPack[] = [
   { key: 'pack_50', name: '50 kredita', credits: 50, price_minor: 400000, currency: 'RSD', sort_order: 4 },
 ]
 
-const SUBSCRIPTION: ActiveSubscription = {
-  id: 's1',
-  plan_key: 'starter',
-  plan_name: 'Start',
-  listing_limit: 5,
-  price_minor: 49000,
-  currency: 'RSD',
-  current_period_start: '2026-09-14T10:00:00.000Z',
-  current_period_end: '2026-10-14T10:00:00.000Z',
-  cancel_at_period_end: false,
-  provider: 'stripe',
-}
-
 function summary(overrides: Partial<BillingSummary> = {}): BillingSummary {
   return {
-    subscription: null,
-    slots_used: 0,
     credit_balance: 0,
     unlocked_listings: 0,
-    transactions: [],
     ...overrides,
   }
 }
@@ -80,64 +65,22 @@ describe('credit packs', () => {
   })
 })
 
-describe('planPricePerListingMinor', () => {
-  it('spreads the monthly price over the listing limit, in whole dinars', () => {
-    expect(planPricePerListingMinor({ price_minor: 49000, listing_limit: 5 })).toBe(9800)
-    expect(planPricePerListingMinor({ price_minor: 129000, listing_limit: 20 })).toBe(6500)
-    expect(planPricePerListingMinor({ price_minor: 299000, listing_limit: 60 })).toBe(5000)
-  })
-})
-
-describe('publishEntitlement', () => {
-  it('uses a free plan slot first', () => {
-    const entitlement = publishEntitlement(
-      summary({ subscription: SUBSCRIPTION, slots_used: 2, credit_balance: 4 })
-    )
-    expect(entitlement).toEqual({ kind: 'slot', used: 2, limit: 5 })
-    expect(publishEntitlementCopy(entitlement)).toBe('Oglas zauzima mesto iz pretplate: 3 od 5.')
-  })
-
-  it('falls back to a credit once the plan is full', () => {
-    const entitlement = publishEntitlement(
-      summary({ subscription: SUBSCRIPTION, slots_used: 5, credit_balance: 4 })
-    )
+describe('publishEntitlement (credits only, 8.12.2026)', () => {
+  it('spends a credit when there is one', () => {
+    const entitlement = publishEntitlement(summary({ credit_balance: 4 }))
     expect(entitlement).toEqual({ kind: 'credit', balance: 4 })
     expect(publishEntitlementCopy(entitlement)).toBe(
       'Objava troši 1 kredit. Posle objave ostaje ti 3 kredita.'
     )
-  })
-
-  it('spends a credit without any plan at all', () => {
     expect(publishEntitlement(summary({ credit_balance: 1 }))).toEqual({ kind: 'credit', balance: 1 })
   })
 
-  it('has nothing to publish with when the plan is full and there are no credits', () => {
-    const entitlement = publishEntitlement(summary({ subscription: SUBSCRIPTION, slots_used: 5 }))
+  it('has nothing to publish with without credits, and never mentions a plan', () => {
+    const entitlement = publishEntitlement(summary())
     expect(entitlement).toEqual({ kind: 'none' })
-    expect(publishEntitlementCopy(entitlement)).toMatch(/Izaberi paket/)
-    expect(publishEntitlement(summary())).toEqual({ kind: 'none' })
-  })
-})
-
-describe('slotUsage', () => {
-  it('is empty without a plan', () => {
-    expect(slotUsage(summary())).toBeNull()
-  })
-
-  it('reports used, remaining and a capped percentage', () => {
-    expect(slotUsage(summary({ subscription: SUBSCRIPTION, slots_used: 2 }))).toEqual({
-      used: 2,
-      limit: 5,
-      remaining: 3,
-      percent: 40,
-    })
-    // Legacy listings can leave usage above a newly bought limit.
-    expect(slotUsage(summary({ subscription: SUBSCRIPTION, slots_used: 7 }))).toEqual({
-      used: 7,
-      limit: 5,
-      remaining: 0,
-      percent: 100,
-    })
+    expect(publishEntitlementCopy(entitlement)).toMatch(/Kupi kredit/)
+    expect(publishEntitlementCopy(entitlement)).not.toMatch(/pretplat|paket/i)
+    expect(LISTING_LIMIT_MESSAGE).not.toMatch(/pretplat/i)
   })
 })
 
@@ -160,11 +103,8 @@ describe('Serbian counts', () => {
 })
 
 describe('parseBillingOrderInput', () => {
-  it('accepts a plan or a credit pack by key', () => {
-    expect(parseBillingOrderInput({ kind: 'subscription', itemKey: 'standard' })).toEqual({
-      kind: 'subscription',
-      itemKey: 'standard',
-    })
+  it('accepts a credit pack by key, and no longer a subscription plan', () => {
+    expect(parseBillingOrderInput({ kind: 'subscription', itemKey: 'standard' })).toBeNull()
     expect(parseBillingOrderInput({ kind: 'credits', itemKey: 'pack_50' })).toEqual({
       kind: 'credits',
       itemKey: 'pack_50',
@@ -198,13 +138,6 @@ describe('dates and history', () => {
     expect(formatBillingDate('nije-datum')).toBeNull()
   })
 
-  it('says whether the plan renews or runs out', () => {
-    expect(subscriptionRenewalCopy(SUBSCRIPTION)).toBe('Obnavlja se 14.10.2026.')
-    expect(subscriptionRenewalCopy({ ...SUBSCRIPTION, cancel_at_period_end: true })).toBe(
-      'Otkazana - važi do 14.10.2026.'
-    )
-  })
-
   it('labels each kind of credit movement', () => {
     expect(creditTransactionLabel({ reason: 'purchase', listing_title: null })).toBe('Kupljeni krediti')
     expect(creditTransactionLabel({ reason: 'listing_unlock', listing_title: 'Bušilica' })).toBe(
@@ -213,5 +146,29 @@ describe('dates and history', () => {
     expect(creditTransactionLabel({ reason: 'listing_unlock', listing_title: null })).toBe('Objava oglasa')
     expect(formatCreditDelta(10)).toBe('+10')
     expect(formatCreditDelta(-1)).toBe('-1')
+  })
+})
+
+describe('credit history paging', () => {
+  it('shows five movements a page', () => {
+    expect(CREDIT_HISTORY_PAGE_SIZE).toBe(5)
+  })
+
+  it('counts pages, with one page even for an empty history', () => {
+    expect(creditHistoryPageCount(0)).toBe(1)
+    expect(creditHistoryPageCount(5)).toBe(1)
+    expect(creditHistoryPageCount(6)).toBe(2)
+    expect(creditHistoryPageCount(23)).toBe(5)
+    expect(creditHistoryPageCount(23, 10)).toBe(3)
+  })
+
+  it('accepts only a sensible page number from the URL', () => {
+    expect(parseHistoryPage('3')).toBe(3)
+    expect(parseHistoryPage(null)).toBe(1)
+    expect(parseHistoryPage('0')).toBe(1)
+    expect(parseHistoryPage('-2')).toBe(1)
+    expect(parseHistoryPage('1.5')).toBe(1)
+    expect(parseHistoryPage('abc')).toBe(1)
+    expect(parseHistoryPage('999999')).toBe(1)
   })
 })

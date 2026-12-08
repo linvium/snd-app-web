@@ -1,4 +1,11 @@
-export { useCurrentUser, useUpdateProfile, useUploadAvatar, usePublicProfile } from './user.hooks'
+export {
+  useCurrentUser,
+  useUpdateProfile,
+  useUploadAvatar,
+  usePublicProfile,
+  useAccountDeletionPreview,
+  useDeleteAccount,
+} from './user.hooks'
 export {
   useLocations,
   useAddLocation,

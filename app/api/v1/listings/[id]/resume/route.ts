@@ -34,9 +34,8 @@ export async function POST(
     .select('status')
     .maybeSingle()
 
-  // Resuming is publishing again: a listing paused because a plan ran out
-  // needs a free slot or a credit to come back, unless a credit already
-  // unlocked it.
+  // Resuming is publishing again: a listing a credit never unlocked needs a
+  // credit to come back.
   if (isListingLimitDbError(error)) {
     return apiError(402, ERROR_CODES.LISTING_LIMIT_REACHED, LISTING_LIMIT_MESSAGE)
   }

@@ -339,7 +339,6 @@ export async function publishListing(supabase: SupabaseClient, listing: Listing)
     price3DaysRsd: listing.price_3_days_minor == null ? null : minorToRsd(listing.price_3_days_minor),
     price7DaysRsd: listing.price_7_days_minor == null ? null : minorToRsd(listing.price_7_days_minor),
     locationIds: listing.location_ids,
-    cancellationPolicy: listing.cancellation_policy,
     itemValueRsd: listing.item_value_minor == null ? null : minorToRsd(listing.item_value_minor),
   }
 
@@ -366,7 +365,7 @@ export async function publishListing(supabase: SupabaseClient, listing: Listing)
     .eq('id', listing.id)
 
   if (error) {
-    // The database meters publishing: without a free plan slot or a credit the
+    // The database meters publishing: without a credit the
     // status change is refused, and that is a pricing answer, not a crash.
     if (isListingLimitDbError(error)) {
       return {

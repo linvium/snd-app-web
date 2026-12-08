@@ -24,7 +24,6 @@ export const FOOTER_LEGAL_LINKS = [
   { href: '/legal/terms', label: 'Uslovi korišćenja' },
   { href: '/legal/privacy', label: 'Politika privatnosti' },
   { href: '/legal/advertising-rules', label: 'Pravila oglašavanja' },
-  { href: '/support/cancellation-policy', label: 'Pravila otkazivanja' },
   { href: '/legal', label: 'Svi dokumenti' },
 ] as const
 

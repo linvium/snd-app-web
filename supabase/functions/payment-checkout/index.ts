@@ -5,8 +5,8 @@ import { createAdminClient, appUrl } from '../_shared/email.ts'
 import { resolveProvider } from '../_shared/payments/index.ts'
 
 /**
- * Opens a checkout for a billing order - a subscription plan or a credit pack -
- * and hands back somewhere to send the owner.
+ * Opens a checkout for a billing order - a credit pack - and hands back
+ * somewhere to send the owner.
  *
  * Only the owner who created the order may start one: the token travels
  * through URLs and the provider, and holding it must not be enough to put a
@@ -28,6 +28,8 @@ function isMisconfigured(error: unknown, message: string): boolean {
   const status = (error as { statusCode?: number } | null)?.statusCode
   return (
     message.includes('is not set') ||
+    message.includes('PRICE_NOT_FOUND') ||
+    message.includes('PRICE_MISMATCH') ||
     type === 'StripeAuthenticationError' ||
     type === 'StripePermissionError' ||
     status === 401 ||
@@ -45,13 +47,13 @@ type OrderRow = {
   token: string
   user_id: string
   kind: 'subscription' | 'credits'
+  credit_pack_key: string | null
   amount_minor: number
   currency: string
   credits: number | null
   status: string
   expires_at: string
   provider: string | null
-  billing_plans: { name: string; listing_limit: number; interval_months: number } | null
 }
 
 Deno.serve(async (req) => {
@@ -107,7 +109,7 @@ Deno.serve(async (req) => {
   const { data: order, error: orderError } = await admin
     .from('billing_orders')
     .select(
-      'token, user_id, kind, amount_minor, currency, credits, status, expires_at, provider, billing_plans(name, listing_limit, interval_months)'
+      'token, user_id, kind, credit_pack_key, amount_minor, currency, credits, status, expires_at, provider'
     )
     .eq('token', token)
     .maybeSingle()
@@ -135,26 +137,22 @@ Deno.serve(async (req) => {
     return jsonResponse({ error: 'EXPIRED' }, 410, corsHeaders)
   }
 
+  // Plans were dropped before launch (8.12.2026); an old plan order is not payable.
+  if (row.kind !== 'credits' || !row.credit_pack_key) {
+    return jsonResponse({ error: 'UNSUPPORTED' }, 422, corsHeaders)
+  }
+
   const base = appUrl()
   const provider = resolveProvider(row.provider)
-  const plan = row.billing_plans
-  const isSubscription = row.kind === 'subscription'
 
   let session
   try {
     session = await provider.createCheckout({
       token: row.token,
-      mode: isSubscription ? 'subscription' : 'payment',
+      packKey: row.credit_pack_key,
       amountMinor: row.amount_minor,
       currency: row.currency,
-      productName: isSubscription
-        ? `SND pretplata ${plan?.name ?? ''}`.trim()
-        : `${row.credits ?? 0} kredita za oglase`,
-      productDescription: isSubscription
-        ? `Do ${plan?.listing_limit ?? 0} objavljenih oglasa u isto vreme`
-        : 'Jedan kredit je jedan objavljen oglas',
       customerEmail: user.email ?? null,
-      intervalMonths: plan?.interval_months ?? 1,
       successUrl: `${base}/profile/billing?order=${row.token}&status=success`,
       cancelUrl: `${base}/profile/billing?order=${row.token}&status=cancelled`,
       expiresAt: new Date(row.expires_at),
@@ -172,8 +170,9 @@ Deno.serve(async (req) => {
       return jsonResponse({ error: 'AMOUNT_TOO_SMALL' }, 422, corsHeaders)
     }
 
-    // A missing key and a rejected key are the same fact to the owner:
-    // payments are not configured. Neither is worth a retry.
+    // A missing key, a rejected key and a catalogue that does not match our
+    // prices are the same fact to the owner: payments are not configured.
+    // None of them is worth a retry.
     if (isMisconfigured(error, message)) {
       console.error('payment-checkout: provider not configured -', message)
       return jsonResponse({ error: 'PAYMENTS_UNAVAILABLE' }, 503, corsHeaders)

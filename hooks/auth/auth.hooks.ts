@@ -113,3 +113,21 @@ export function useResendOtp() {
     mutationFn: (input: ResendOtpInput) => authService.resendOtp(input),
   })
 }
+
+export function useRequestEmailChange() {
+  return useMutation({
+    mutationFn: (email: string) => authService.requestEmailChange(email),
+  })
+}
+
+export function useVerifyEmailChange() {
+  const queryClient = useQueryClient()
+
+  return useMutation({
+    mutationFn: ({ email, token }: { email: string; token: string }) =>
+      authService.verifyEmailChange(email, token),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: userQueryKeys.all })
+    },
+  })
+}

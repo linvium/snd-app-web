@@ -43,3 +43,22 @@ export function usePublicProfile(userId: string) {
     enabled: !!userId,
   })
 }
+
+export function useAccountDeletionPreview() {
+  return useQuery({
+    queryKey: [...userQueryKeys.all, 'deletion-preview'],
+    queryFn: () => userService.getDeletionPreview(),
+    staleTime: 0,
+  })
+}
+
+export function useDeleteAccount() {
+  const queryClient = useQueryClient()
+
+  return useMutation({
+    mutationFn: () => userService.deleteAccount(),
+    onSuccess: () => {
+      queryClient.clear()
+    },
+  })
+}

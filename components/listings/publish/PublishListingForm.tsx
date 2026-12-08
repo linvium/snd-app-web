@@ -19,6 +19,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog'
+import { useBillingSummary } from '@/hooks/billing'
 import { useCategoryCatalog } from '@/hooks/categories'
 import {
   useCreateDraft,
@@ -47,12 +48,11 @@ import {
 import { type ListingStatusAction } from '@/lib/listings/listings.status'
 import { ApiError } from '@/lib/search/search.service'
 import { cn } from '@/lib/utils'
-import type { CancellationPolicy, Listing, SaveListingInput, StepKey } from '@/types/listing'
+import type { Listing, SaveListingInput, StepKey } from '@/types/listing'
 
 import { AddLocationModal } from './AddLocationModal'
 import { LocationsTipCard, PhotoTipCard, PublishSidebar } from './PublishSidebar'
 import { StepBadge, type StepBadgeState } from './StepBadge'
-import { CancellationStep } from './steps/CancellationStep'
 import { CategoryStep } from './steps/CategoryStep'
 import { DescribeStep } from './steps/DescribeStep'
 import { ItemValueStep } from './steps/ItemValueStep'
@@ -66,7 +66,6 @@ const STEPS: { key: StepKey; title: string }[] = [
   { key: 'category', title: 'Izaberi kategoriju' },
   { key: 'price', title: 'Cena' },
   { key: 'locations', title: 'Gde se predaje' },
-  { key: 'cancellation', title: 'Uslovi otkazivanja' },
   { key: 'value', title: 'Vrednost predmeta' },
 ]
 
@@ -79,7 +78,6 @@ function formFieldsFromListing(listing: Listing) {
     price3: listing.price_3_days_minor == null ? '' : String(Math.round(minorToRsd(listing.price_3_days_minor))),
     price7: listing.price_7_days_minor == null ? '' : String(Math.round(minorToRsd(listing.price_7_days_minor))),
     locationIds: listing.location_ids,
-    policy: listing.cancellation_policy,
     itemValue: listing.item_value_minor == null ? '' : String(Math.round(minorToRsd(listing.item_value_minor))),
   }
 }
@@ -191,7 +189,6 @@ export function PublishListingForm({
   const [price3, setPrice3] = useState(seeded?.price3 ?? '')
   const [price7, setPrice7] = useState(seeded?.price7 ?? '')
   const [locationIds, setLocationIds] = useState<string[]>(seeded?.locationIds ?? [])
-  const [policy, setPolicy] = useState<CancellationPolicy>(seeded?.policy ?? 'flexible')
   const [itemValue, setItemValue] = useState(seeded?.itemValue ?? '')
   const [hydrated, setHydrated] = useState(isCreate || Boolean(initialListing))
   const [dirty, setDirty] = useState(false)
@@ -203,6 +200,9 @@ export function PublishListingForm({
   const [locationOpen, setLocationOpen] = useState(false)
   const [deleteOpen, setDeleteOpen] = useState(false)
   const [publishOpen, setPublishOpen] = useState(false)
+  // Loaded with the form, so the publish dialog can say what the publish will
+  // cost the moment it opens instead of a few seconds later.
+  useBillingSummary()
   const [pendingStatusAction, setPendingStatusAction] = useState<ListingStatusAction | null>(null)
   const [submitting, setSubmitting] = useState(false)
   const [submitKind, setSubmitKind] = useState<'draft' | 'publish' | 'save' | null>(null)
@@ -212,7 +212,6 @@ export function PublishListingForm({
     category: null,
     price: null,
     locations: null,
-    cancellation: null,
     value: null,
   })
 
@@ -233,7 +232,6 @@ export function PublishListingForm({
     setPrice3(fields.price3)
     setPrice7(fields.price7)
     setLocationIds(fields.locationIds)
-    setPolicy(fields.policy)
     setItemValue(fields.itemValue)
     setHydrated(true)
   }, [listing, hydrated])
@@ -264,7 +262,6 @@ export function PublishListingForm({
       price3DaysRsd: parseRsd(price3),
       price7DaysRsd: parseRsd(price7),
       locationIds,
-      cancellationPolicy: policy,
       itemValueRsd: parseRsd(itemValue),
     }),
     [
@@ -278,7 +275,6 @@ export function PublishListingForm({
       price3,
       price7,
       locationIds,
-      policy,
       itemValue,
     ]
   )
@@ -293,7 +289,6 @@ export function PublishListingForm({
     price_3_days_minor: formValues.price3DaysRsd == null ? null : rsdToMinor(formValues.price3DaysRsd),
     price_7_days_minor: formValues.price7DaysRsd == null ? null : rsdToMinor(formValues.price7DaysRsd),
     item_value_minor: formValues.itemValueRsd == null ? null : rsdToMinor(formValues.itemValueRsd),
-    cancellation_policy: policy,
     location_ids: locationIds,
   })
 
@@ -326,7 +321,7 @@ export function PublishListingForm({
     return () => window.clearTimeout(timer)
     // payload is derived from the same fields that flip `dirty`.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [title, description, categoryId, price1, price3, price7, locationIds, policy, itemValue, hydrated, isDraft, dirty, submitting])
+  }, [title, description, categoryId, price1, price3, price7, locationIds, itemValue, hydrated, isDraft, dirty, submitting])
 
   const markDirty = () => setDirty(true)
 
@@ -343,7 +338,6 @@ export function PublishListingForm({
         !livePriceErrors.price3 &&
         !livePriceErrors.price7,
       locations: locationIds.length >= 1,
-      cancellation: true,
       value:
         formValues.itemValueRsd == null ||
         (formValues.itemValueRsd >= 1000 && !fields.itemValue),
@@ -623,17 +617,6 @@ export function PublishListingForm({
                 />
               ) : null}
 
-              {step.key === 'cancellation' ? (
-                <CancellationStep
-                  value={policy}
-                  locked={locked}
-                  onChange={(value) => {
-                    setPolicy(value)
-                    markDirty()
-                  }}
-                />
-              ) : null}
-
               {step.key === 'value' ? (
                 <ItemValueStep
                   value={itemValue}
@@ -800,7 +783,7 @@ export function PublishListingForm({
               Oglas će biti vidljiv u pretrazi. Možeš ga kasnije arhivirati ili izmeniti.
             </DialogDescription>
           </DialogHeader>
-          {publishOpen ? <PublishEntitlementNote /> : null}
+          <PublishEntitlementNote />
           <DialogFooter>
             <Button type="button" variant="outline" onClick={() => setPublishOpen(false)}>
               Otkaži

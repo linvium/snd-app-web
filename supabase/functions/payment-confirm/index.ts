@@ -13,7 +13,7 @@ import { settleOrder } from '../_shared/payments/settle.ts'
  *   1. A PSP with no adapter yet, holding PSP_WEBHOOK_SECRET in
  *      `x-psp-signature`.
  *   2. The owner's own browser, while PAYMENT_MANUAL_CONFIRM is on - the
- *      sandbox path that lets plans and credits be exercised end to end
+ *      sandbox path that lets credits be exercised end to end
  *      without money. Leaving that flag unset closes it, which is the correct
  *      state for any environment where Stripe is configured.
  *
@@ -102,8 +102,6 @@ Deno.serve(async (req) => {
   const outcome = await settleOrder(admin, {
     token,
     providerReference: body.providerReference ?? null,
-    subscriptionId: null,
-    periodEnd: null,
   })
 
   if (!outcome.ok) {

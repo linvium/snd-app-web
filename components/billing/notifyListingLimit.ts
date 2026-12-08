@@ -1,9 +1,9 @@
 import { toast } from 'sonner'
 
-import { LISTING_LIMIT_REACHED, PRICING_PATH } from '@/lib/billing'
+import { LISTING_LIMIT_REACHED, BILLING_PATH } from '@/lib/billing'
 import { ApiError } from '@/lib/search/search.service'
 
-/** The API refused a publish because the owner has no free plan slot and no credit. */
+/** The API refused a publish because the owner has no credit. */
 export function isListingLimitError(error: unknown): error is ApiError {
   return error instanceof ApiError && error.code === LISTING_LIMIT_REACHED
 }
@@ -17,8 +17,8 @@ export function notifyListingLimit(error: ApiError, navigate: (href: string) => 
   toast.error(error.message, {
     id: 'listing-limit',
     action: {
-      label: 'Pogledaj pakete',
-      onClick: () => navigate(PRICING_PATH),
+      label: 'Kupi kredite',
+      onClick: () => navigate(`${BILLING_PATH}#credits`),
     },
   })
 }
