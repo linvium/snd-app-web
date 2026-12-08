@@ -165,7 +165,7 @@ export default function SettingsProfilePage() {
             <ul className="m-0 mt-3.5 flex list-none flex-col gap-2 p-0">
               {completeness.items.map((item) => (
                 <li key={item.name}>
-                  <Link href={item.link} className="text-sm font-medium text-brand-600">
+                  <Link href={item.link} className="inline-flex min-h-8 items-center text-sm font-medium text-brand-600">
                     → {profileActionTitle(item.name)}
                   </Link>
                 </li>
@@ -176,7 +176,7 @@ export default function SettingsProfilePage() {
       ) : null}
 
       {locations.length === 0 ? (
-        <Link href={SETTINGS_LOCATIONS} className="text-sm font-medium text-brand-600">
+        <Link href={SETTINGS_LOCATIONS} className="inline-flex min-h-8 items-center text-sm font-medium text-brand-600">
           → Dodaj lokaciju preuzimanja
         </Link>
       ) : null}

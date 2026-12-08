@@ -103,3 +103,37 @@ export function ownerReviewMoney(
 export function proposedDatesMessage(from: string, to: string): string {
   return `Predlažem druge datume: ${formatDate(from)} - ${formatDate(to)}`
 }
+
+/**
+ * The line above "Cena najma" on the owner's ticket. A 3- or 7-day package is
+ * cheaper than days × daily price, and "800 RSD × 3 dana … 2.080 RSD" read as
+ * an arithmetic error.
+ */
+export function ticketPriceBreakdownLabel(
+  dailyMinor: number,
+  days: number,
+  rentalMinor: number,
+  formatPrice: (minor: number) => string,
+  durationLabel: (days: number) => string | null
+): string {
+  const duration = durationLabel(days) ?? `${days} dana`
+  return dailyMinor * days === rentalMinor
+    ? `${formatPrice(dailyMinor)} × ${duration}`
+    : `Paketna cena za ${duration}`
+}
+
+/** Longest note an owner can send along with a declined request. */
+export const DECLINE_REASON_MAX = 500
+
+/** Trimmed decline note, or an error when it is too long. Empty means "no note". */
+export function validateDeclineReason(reason: string | null | undefined): {
+  reason: string | null
+  error: string | null
+} {
+  const trimmed = reason?.trim() ?? ''
+  if (!trimmed) return { reason: null, error: null }
+  if (trimmed.length > DECLINE_REASON_MAX) {
+    return { reason: null, error: `Poruka može imati najviše ${DECLINE_REASON_MAX} karaktera.` }
+  }
+  return { reason: trimmed, error: null }
+}

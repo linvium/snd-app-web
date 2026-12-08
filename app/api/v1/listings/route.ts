@@ -1,4 +1,3 @@
-import { NextRequest } from 'next/server'
 
 import { requireUser } from '@/lib/api/auth'
 import { apiError, apiList, apiOk, ERROR_CODES } from '@/lib/api/response'
@@ -17,7 +16,7 @@ export async function GET() {
   }
 }
 
-export async function POST(_request: NextRequest) {
+export async function POST() {
   const auth = await requireUser()
   if (!auth.ok) return auth.response
 

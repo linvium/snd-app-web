@@ -6,6 +6,10 @@ export {
   utcTodayIso,
   isIsoDate,
   previewMessage,
+  rentalGroup,
+  handoverAvailableFrom,
+  isTooEarlyForHandover,
+  localTodayIso,
 } from './bookings.helpers'
 export {
   validateCreateRequestInput,

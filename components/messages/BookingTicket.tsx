@@ -3,9 +3,18 @@
 import { ArrowRightIcon } from 'lucide-react'
 
 import { Button } from '@/components/ui/button'
-import { ticketStatusPill, type BookingPillTone } from '@/lib/messages'
+import {
+  pendingDateProposal,
+  ratedStatusPill,
+  ticketStatusPill,
+  type BookingPillTone,
+} from '@/lib/messages'
 import { formatTicketDate } from '@/lib/messages/booking-steps'
-import { bookingDurationLabel, ownerReviewMoney } from '@/lib/messages/request-review.helpers'
+import {
+  bookingDurationLabel,
+  ownerReviewMoney,
+  ticketPriceBreakdownLabel,
+} from '@/lib/messages/request-review.helpers'
 import { formatPriceMinor } from '@/lib/search/search.helpers'
 import { cn } from '@/lib/utils'
 import type { ConversationBookingSummary, ConversationListing, ConversationRole } from '@/types'
@@ -80,7 +89,8 @@ export function BookingTicket({
   onDecline?: () => void
   onPropose?: () => void
 }) {
-  const pill = ticketStatusPill(booking.status, role)
+  const proposal = pendingDateProposal(booking)
+  const pill = ratedStatusPill(booking) ?? ticketStatusPill(booking.status, role, Boolean(proposal))
   const tone = pill?.tone ?? 'done'
   const from = formatTicketDate(booking.start_date)
   const to = formatTicketDate(booking.end_date)
@@ -90,7 +100,9 @@ export function BookingTicket({
   const showActions = ownerPending && onAccept && onDecline && onPropose
   // Accepting books the term, and there is no term to book for dates nobody
   // agreed on - so a dateless request offers a proposal, not a yes.
-  const hasDates = Boolean(booking.start_date && booking.end_date)
+  // While the renter weighs the owner's proposal, accepting the original dates
+  // would race that answer, so the owner can only re-propose or decline.
+  const hasDates = Boolean(booking.start_date && booking.end_date) && !proposal
 
   return (
     <article
@@ -111,7 +123,7 @@ export function BookingTicket({
             <h3 className="mt-1 mb-0 text-[14.5px] leading-snug font-semibold tracking-[-0.01em] text-card-foreground">
               {role === 'owner'
                 ? `${partyName} želi da pozajmi ${listing.title}`
-                : `Poslao/la si zahtev za ${listing.title}`}
+                : `Tvoj zahtev za ${listing.title}`}
             </h3>
           </div>
           {pill ? (
@@ -174,12 +186,34 @@ export function BookingTicket({
           </p>
         )}
 
+        {proposal ? (
+          <div
+            data-testid="request-card-proposal"
+            className="mx-4 mt-3 flex items-center gap-2 rounded-xl bg-warning-soft px-3 py-2.5 text-[13px] text-amber-900"
+          >
+            <span className="font-semibold">
+              {role === 'owner' ? 'Tvoj predlog:' : 'Predlog vlasnika:'}
+            </span>
+            <span>
+              {formatTicketDate(proposal.start)} → {formatTicketDate(proposal.end)}
+            </span>
+          </div>
+        ) : null}
+
         {money ? (
           <dl className="m-0 grid gap-1.5 px-4 pt-3 text-sm text-card-foreground">
             {money.dailyMinor && money.days ? (
               <div className="flex justify-between gap-3">
                 <dt className="m-0 text-muted-foreground">
-                  {formatPriceMinor(money.dailyMinor)} × {bookingDurationLabel(money.days)}
+                  {/* A 3- or 7-day package is cheaper than days × daily price;
+                      "800 RSD × 3 dana = 2.080 RSD" read as an arithmetic error. */}
+                  {ticketPriceBreakdownLabel(
+                    money.dailyMinor,
+                    money.days,
+                    money.rentalMinor,
+                    formatPriceMinor,
+                    bookingDurationLabel
+                  )}
                 </dt>
                 <dd className="m-0">{formatPriceMinor(money.rentalMinor)}</dd>
               </div>
@@ -228,7 +262,7 @@ export function BookingTicket({
               >
                 Prihvati zahtev
               </Button>
-            ) : (
+            ) : proposal ? null : (
               <p className="m-0 w-full text-[12.5px] text-muted-foreground">
                 Predloži datume da bi zahtev mogao da bude prihvaćen.
               </p>

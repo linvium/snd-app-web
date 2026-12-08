@@ -1,6 +1,10 @@
 import { createClient } from '@/lib/supabase/client'
 import type { KycDbStatus, KycVerificationRecord, StartKycResult } from '@/types/kyc'
 
+/** Verification is switched off on our side (e.g. no provider credit): retrying won't help. */
+export const KYC_UNAVAILABLE_MESSAGE =
+  'Verifikacija identiteta je trenutno nedostupna. Radimo na tome - pokušaj ponovo kasnije.'
+
 function mapRow(row: {
   user_id: string
   provider: string
@@ -54,6 +58,9 @@ export const kycService = {
       const status = (error as { context?: Response }).context?.status
       if (status === 401) {
         throw new Error('Nije prijavljen')
+      }
+      if (status === 503) {
+        throw new Error(KYC_UNAVAILABLE_MESSAGE)
       }
       throw new Error('Ne mogu da pokrenem verifikaciju. Pokušaj ponovo.')
     }

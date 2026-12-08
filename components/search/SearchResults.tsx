@@ -33,6 +33,9 @@ import { SEARCH_PAGE_SIZE, type SearchCenterSource, type SearchResultListing } f
 export default function SearchResults() {
   const { params, updateFilters, goToPage } = useSearchUrlState()
   const [tabletView, setTabletView] = useState<'list' | 'map'>('list')
+  // Wide screens show the map beside the list by default; this hides it so the
+  // list can take the full width.
+  const [desktopShowMap, setDesktopShowMap] = useState(true)
   const [highlightedId, setHighlightedId] = useState<string | null>(null)
 
   const isDesktopWide = useMediaQuery(MEDIA_DESKTOP_WIDE)
@@ -164,11 +167,26 @@ export default function SearchResults() {
 
       {/* Tablet switch. It sits outside both columns so that choosing the map
           does not also hide the control that gets you back (doc 03 §3.2). */}
-      <div className="hidden items-center justify-between gap-3 px-6 pt-5 md:flex xl:hidden">
+      <div className="hidden items-center justify-between gap-3 px-6 pt-5 md:flex">
         <h1 className="text-lg font-semibold text-card-foreground">
           {results.isLoading && listings.length === 0 ? 'Tražim…' : heading}
         </h1>
-        <div className="flex shrink-0 rounded-full border border-border bg-card p-0.5">
+        {/* Wide screens: list only, or list with the map beside it. */}
+        <div className="hidden shrink-0 rounded-full border border-border bg-card p-0.5 xl:flex">
+          <ViewToggle
+            active={!desktopShowMap}
+            onClick={() => setDesktopShowMap(false)}
+            icon={<ListIcon className="size-4" aria-hidden />}
+            label="Lista"
+          />
+          <ViewToggle
+            active={desktopShowMap}
+            onClick={() => setDesktopShowMap(true)}
+            icon={<MapIcon className="size-4" aria-hidden />}
+            label="Lista i mapa"
+          />
+        </div>
+        <div className="flex shrink-0 rounded-full border border-border bg-card p-0.5 xl:hidden">
           <ViewToggle
             active={tabletView === 'list'}
             onClick={() => setTabletView('list')}
@@ -188,14 +206,15 @@ export default function SearchResults() {
         <div
           data-testid="search-list-panel"
           className={cn(
-            'w-full min-w-0 xl:w-1/2',
+            'w-full min-w-0',
+            desktopShowMap && 'xl:w-1/2',
             // On tablet the map replaces the list rather than sitting beside it.
             isTablet && tabletView === 'map' && 'hidden'
           )}
         >
           <div className="px-4 py-5 md:px-6">
-            {/* On tablet the heading lives in the toggle row above instead. */}
-            <h1 className="mb-4 text-lg font-semibold text-card-foreground md:hidden xl:block">
+            {/* From tablet up the heading lives in the toggle row above instead. */}
+            <h1 className="mb-4 text-lg font-semibold text-card-foreground md:hidden">
               {results.isLoading && listings.length === 0 ? 'Tražim…' : heading}
             </h1>
 
@@ -233,7 +252,8 @@ export default function SearchResults() {
                 <div
                   data-testid="search-results"
                   className={cn(
-                    'grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-4',
+                    'grid grid-cols-2 gap-2 sm:grid-cols-3',
+                    desktopShowMap ? 'xl:grid-cols-4' : 'xl:grid-cols-5 2xl:grid-cols-6',
                     // Dim, do not blank, while a filter change is in flight.
                     results.isFetching && listings.length > 0 && 'opacity-60 transition-opacity'
                   )}
@@ -270,7 +290,7 @@ export default function SearchResults() {
         </div>
 
         {/* Sticky, full window height minus the header (doc 03 §3.1). */}
-        {isDesktopWide ? (
+        {isDesktopWide && desktopShowMap ? (
           <aside
             data-testid="search-map-aside"
             className="sticky top-[160px] h-[calc(100vh-160px)] w-1/2 shrink-0 p-3 pl-1 lg:top-[120px] lg:h-[calc(100vh-120px)]"

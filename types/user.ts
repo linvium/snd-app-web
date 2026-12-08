@@ -73,7 +73,7 @@ export interface AddLocationInput {
   is_default?: boolean
 }
 
-export interface UpdateLocationInput extends Partial<AddLocationInput> {}
+export type UpdateLocationInput = Partial<AddLocationInput>
 
 /** Profile completeness score for the /profile completeness card */
 export interface ProfileCompleteness {

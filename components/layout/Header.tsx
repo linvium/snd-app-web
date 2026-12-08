@@ -29,6 +29,7 @@ import { useUnreadMessageCount } from '@/hooks/messages'
 import {
   MANAGER_BILLING,
   MANAGER_FAVORITES,
+  MANAGER_RENTALS,
   MANAGER_LISTINGS,
   MANAGER_REQUESTS,
   MANAGER_ROOT,
@@ -39,6 +40,7 @@ const ACCOUNT_MENU_ITEMS = [
   { href: MANAGER_ROOT, label: 'Pregled' },
   { href: MANAGER_LISTINGS, label: 'Moji oglasi' },
   { href: MANAGER_REQUESTS, label: 'Zahtevi' },
+  { href: MANAGER_RENTALS, label: 'Moji najmovi' },
   { href: MANAGER_FAVORITES, label: 'Omiljeni' },
   { href: MANAGER_BILLING, label: 'Pretplata i krediti' },
   { href: MANAGER_SETTINGS, label: 'Opcije' },
@@ -122,7 +124,16 @@ export default function Header() {
             )}
           >
             <Link href="/" aria-label="SND početna" className="shrink-0 justify-self-start">
-              <Logo size="sm" variant={overlaysHero ? 'horizontal' : 'symbol'} />
+              <Logo
+                size="sm"
+                variant={overlaysHero ? 'horizontal' : 'symbol'}
+                // The wordmark is dark navy and disappeared on the dark hero
+                // photo; render it white until the header turns solid.
+                className={cn(
+                  'transition-[filter] duration-200',
+                  overlaysHero && !hasShadow && 'brightness-0 invert'
+                )}
+              />
             </Link>
 
             {showsSearch ? (

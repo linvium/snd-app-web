@@ -106,7 +106,24 @@ describe('money helpers', () => {
   it('computes package savings', () => {
     const savings = savingsForPackage(800, 2100, 3)
     expect(savings?.perDayRsd).toBe(700)
-    expect(savings?.percent).toBe(12)
+    expect(savings?.percent).toBe(13)
+  })
+
+  it('shows the owner the same saving percentage as the listing page', async () => {
+    const { buildPriceTiers } = await import('@/lib/listings/listings.detail')
+    for (const [daily, three, seven] of [
+      [800, 2100, 4160],
+      [1100, 2700, 6000],
+      [999, 2500, 5000],
+    ]) {
+      const tiers = buildPriceTiers({
+        price_1_day_minor: daily * 100,
+        price_3_days_minor: three * 100,
+        price_7_days_minor: seven * 100,
+      })
+      expect(savingsForPackage(daily, three, 3)?.percent).toBe(tiers[1].saving_percent)
+      expect(savingsForPackage(daily, seven, 7)?.percent).toBe(tiers[2].saving_percent)
+    }
   })
 })
 

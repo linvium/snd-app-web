@@ -6,12 +6,16 @@ import type { MapPin } from '@/types/search'
 export const MAP_MIN_ZOOM = 6
 export const MAP_MAX_ZOOM = 17
 
-/** Light Carto Voyager basemap - pale streets and parks, closer to a simple map than OSM's default. */
-export const SEARCH_MAP_TILE_URL =
-  'https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png'
+/**
+ * Standard OpenStreetMap tiles - the same source the pickup and location maps
+ * already use. Carto's keyless basemaps started answering "API KEY REQUIRED",
+ * which left the search map blank. Before real traffic, move to a keyed
+ * provider (MapTiler, Stadia...) - OSM's tile policy does not cover heavy use.
+ */
+export const SEARCH_MAP_TILE_URL = 'https://tile.openstreetmap.org/{z}/{x}/{y}.png'
 
 export const SEARCH_MAP_TILE_ATTRIBUTION =
-  '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> &copy; <a href="https://carto.com/attributions">CARTO</a>'
+  '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
 
 /**
  * Three clustering regimes, by zoom (doc 03 §9.2).
@@ -168,7 +172,7 @@ export function clusterByProximity(pins: MapPin[], zoom: number): MapEntry[] {
 export function buildMapEntries(pins: MapPin[], zoom: number): MapEntry[] {
   const mode = clusterModeForZoom(zoom)
 
-  if (mode === 'city') return clusterByCity(pins)
+  if (mode === 'city') return mergeOverlappingClusters(clusterByCity(pins), zoom)
   if (mode === 'proximity') return clusterByProximity(pins, zoom)
   return pins.map((pin) => ({ kind: 'pin' as const, pin }))
 }
@@ -198,4 +202,63 @@ export function boundsOf(pins: Array<{ approx_latitude: number; approx_longitude
       west: pins[0].approx_longitude,
     }
   )
+}
+
+/** Web Mercator pixel position of a coordinate at a zoom (256 px tiles). */
+export function projectToPixels(lat: number, lng: number, zoom: number): { x: number; y: number } {
+  const scale = 256 * 2 ** zoom
+  const sin = Math.min(Math.max(Math.sin((lat * Math.PI) / 180), -0.9999), 0.9999)
+  return {
+    x: ((lng + 180) / 360) * scale,
+    y: (0.5 - Math.log((1 + sin) / (1 - sin)) / (4 * Math.PI)) * scale,
+  }
+}
+
+const CLUSTER_GAP_PX = 4
+
+/**
+ * City clusters are keyed by name, so neighbouring municipalities (Vračar,
+ * Stari grad, Novi Beograd...) land a few pixels apart when zoomed out and the
+ * circles cover each other. Merge any two circles that would overlap on screen,
+ * keeping the bigger group's name, until none do.
+ */
+export function mergeOverlappingClusters(entries: MapEntry[], zoom: number): MapEntry[] {
+  const clusters = entries.filter((entry): entry is { kind: 'cluster' } & MapCluster => entry.kind === 'cluster')
+  const rest = entries.filter((entry) => entry.kind !== 'cluster')
+  const merged = clusters.map((cluster) => ({ ...cluster, pins: [...cluster.pins] }))
+
+  let changed = true
+  while (changed) {
+    changed = false
+    outer: for (let i = 0; i < merged.length; i += 1) {
+      for (let j = i + 1; j < merged.length; j += 1) {
+        const a = merged[i]
+        const b = merged[j]
+        const pa = projectToPixels(a.lat, a.lng, zoom)
+        const pb = projectToPixels(b.lat, b.lng, zoom)
+        const distance = Math.hypot(pa.x - pb.x, pa.y - pb.y)
+        const minimum = (clusterSize(a.count) + clusterSize(b.count)) / 2 + CLUSTER_GAP_PX
+        if (distance >= minimum) continue
+
+        const count = a.count + b.count
+        const bigger = a.count >= b.count ? a : b
+        const pinsTogether = [...a.pins, ...b.pins]
+        merged[i] = {
+          kind: 'cluster',
+          id: `${bigger.id}+${a.count >= b.count ? b.id : a.id}`,
+          lat: (a.lat * a.count + b.lat * b.count) / count,
+          lng: (a.lng * a.count + b.lng * b.count) / count,
+          count,
+          label: bigger.label,
+          pins: pinsTogether,
+          isSinglePoint: allOnSamePoint(pinsTogether),
+        }
+        merged.splice(j, 1)
+        changed = true
+        break outer
+      }
+    }
+  }
+
+  return [...merged, ...rest]
 }

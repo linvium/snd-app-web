@@ -11,6 +11,9 @@ import { useConversations } from '@/hooks/messages'
 import {
   CONVERSATION_TABS,
   bookingStatusPill,
+  pendingDateProposal,
+  ratedStatusPill,
+  ticketStatusPill,
   conversationTabCounts,
   filterConversations,
   formatConversationTime,
@@ -145,7 +148,14 @@ export function MessagesInbox() {
           <ul className="m-0 flex list-none flex-col gap-0.5 p-2" data-testid="messages-list">
             {items.map((conversation) => {
               const unread = conversation.unread_count > 0
-              const pill = bookingStatusPill(conversation.booking?.status)
+              const pill = conversation.booking
+                ? ratedStatusPill(conversation.booking) ??
+                  ticketStatusPill(
+                    conversation.booking.status,
+                    conversation.viewer_role,
+                    Boolean(pendingDateProposal(conversation.booking))
+                  ) ?? bookingStatusPill(conversation.booking.status)
+                : null
               const isActive = conversation.id === activeId
 
               return (

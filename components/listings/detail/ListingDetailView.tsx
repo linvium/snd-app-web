@@ -19,6 +19,7 @@ import { useRecordListingView } from '@/hooks/listings'
 import { useListingConversations } from '@/hooks/messages'
 import { parseListingDates } from '@/lib/listings'
 import {
+  canRequestListingAgain,
   listingContactActionsPending,
   resolveListingConversationId,
 } from '@/lib/messages'
@@ -63,6 +64,13 @@ export default function ListingDetailView({
     fetchSettled,
     fetchFailed: existing.isError,
     initialId: initialConversationId,
+  })
+  // A finished rental (returned, rated, declined…) must not lock the page on
+  // "Otvori razgovor" - the renter may ask for new dates in the same thread.
+  const canRequestAgain = canRequestListingAgain({
+    conversationId: existingConversationId,
+    fetchSucceeded: existing.isSuccess,
+    bookingStatus: existing.data[0]?.booking?.status,
   })
   const contactActionsPending = listingContactActionsPending({
     conversationId: existingConversationId,
@@ -139,6 +147,7 @@ export default function ListingDetailView({
                 onDatesChange={handleDatesChange}
                 onStartRequest={() => setRequestOpen(true)}
                 existingConversationId={existingConversationId}
+                canRequestAgain={canRequestAgain}
                 contactActionsPending={contactActionsPending}
                 initialQuote={initialQuote}
               />
@@ -183,6 +192,7 @@ export default function ListingDetailView({
         onDatesChange={handleDatesChange}
         onStartRequest={() => setRequestOpen(true)}
         existingConversationId={existingConversationId}
+        canRequestAgain={canRequestAgain}
         contactActionsPending={contactActionsPending}
         initialQuote={initialQuote}
       />
@@ -190,7 +200,7 @@ export default function ListingDetailView({
       {listing.is_own_listing ||
       listing.status !== 'published' ||
       contactActionsPending ||
-      existingConversationId ? null : (
+      (existingConversationId && !canRequestAgain) ? null : (
         <ContactOwnerDialog
           open={requestOpen}
           onOpenChange={setRequestOpen}

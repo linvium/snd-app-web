@@ -2,6 +2,7 @@ import { NextRequest } from 'next/server'
 
 import { requireUser } from '@/lib/api/auth'
 import { apiError, apiOk, ERROR_CODES } from '@/lib/api/response'
+import { rateLimitResponse } from '@/lib/api/rate-limit'
 import { REVIEW_REPORT_REASONS, type ReviewReportReason } from '@/types/listing-detail'
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
@@ -67,6 +68,8 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
   )
 
   if (error) {
+    const limited = rateLimitResponse(error)
+    if (limited) return limited
     console.error('[review-report] insert failed', error)
     return apiError(500, ERROR_CODES.INTERNAL, 'Nešto je krenulo naopako.')
   }

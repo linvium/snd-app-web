@@ -6,9 +6,11 @@ import {
   type SaveListingInput,
 } from '@/types/listing'
 import { apiError, ERROR_CODES } from '@/lib/api/response'
+import { rateLimitResponse } from '@/lib/api/rate-limit'
 import { isListingLimitDbError, LISTING_LIMIT_MESSAGE } from '@/lib/billing/billing.helpers'
 import { nextSlugCandidate, slugifyTitle } from '@/lib/listings/listings.slug'
 import {
+  invalidPackagePrices,
   minorToRsd,
   publishFieldErrors,
   type ListingFormValues,
@@ -91,7 +93,7 @@ export async function listOwnListings(
 ): Promise<OwnedListingSummary[]> {
   const { data: rows, error } = await supabase
     .from('listings')
-    .select('id, slug, title, price_1_day_minor, status, published_at, updated_at')
+    .select('id, slug, title, price_1_day_minor, status, rating_avg, rating_count, published_at, updated_at')
     .eq('owner_id', userId)
     .in('status', ['draft', 'published', 'paused'])
     .is('deleted_at', null)
@@ -141,6 +143,8 @@ export async function listOwnListings(
     price_1_day_minor: (row.price_1_day_minor as number | null) ?? 0,
     status: row.status as Listing['status'],
     city: cityByListingId.get(row.id as string) ?? null,
+    rating_avg: row.rating_avg == null ? null : Number(row.rating_avg),
+    rating_count: Number(row.rating_count ?? 0),
   }))
 }
 
@@ -158,6 +162,8 @@ export async function createDraft(supabase: SupabaseClient, userId: string) {
     .single()
 
   if (error) {
+    const limited = rateLimitResponse(error)
+    if (limited) return { response: limited }
     console.error('[listings] create draft failed', error)
     return { response: apiError(500, ERROR_CODES.INTERNAL, 'Nešto je krenulo naopako.') }
   }
@@ -225,6 +231,27 @@ export async function saveListing(
   if (input.price_7_days_minor !== undefined) patch.price_7_days_minor = input.price_7_days_minor
   if (input.item_value_minor !== undefined) patch.item_value_minor = input.item_value_minor
   if (input.cancellation_policy !== undefined) patch.cancellation_policy = input.cancellation_policy
+
+  const invalidPackages = invalidPackagePrices({
+    price1: (('price_1_day_minor' in patch ? patch.price_1_day_minor : listing.price_1_day_minor) as number | null) ?? null,
+    price3: (('price_3_days_minor' in patch ? patch.price_3_days_minor : listing.price_3_days_minor) as number | null) ?? null,
+    price7: (('price_7_days_minor' in patch ? patch.price_7_days_minor : listing.price_7_days_minor) as number | null) ?? null,
+  })
+  if (invalidPackages.length > 0) {
+    if (listing.status !== 'draft') {
+      const fields: Record<string, string> = {}
+      for (const key of invalidPackages) {
+        fields[key] =
+          key === 'price_3_days_minor'
+            ? 'Cena za 3 dana mora biti povoljnija od tri pojedinačna dana.'
+            : 'Cena za 7 dana mora biti povoljnija od sedam pojedinačnih dana i od tri paketa po 3 dana.'
+      }
+      return { response: apiError(422, ERROR_CODES.VALIDATION_FAILED, 'Proveri cene paketa.', fields) }
+    }
+    // A draft keeps everything else: the form shows the price error live and
+    // sends the package again once it is valid.
+    for (const key of invalidPackages) patch[key] = null
+  }
 
   if (Object.keys(patch).length > 0) {
     const { error } = await supabase.from('listings').update(patch).eq('id', listing.id)

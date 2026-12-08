@@ -55,7 +55,7 @@ export async function GET(request: NextRequest) {
       p_fuzzy: fuzzy,
     })
 
-  let { data, error } = await runSearch(false)
+  const { data, error } = await runSearch(false)
 
   if (error) {
     console.error('[search] snd_search_listings failed', error)
@@ -69,8 +69,13 @@ export async function GET(request: NextRequest) {
   // title as "da li si mislio…" (doc 03 §7.2).
   if (rows.length === 0 && params.q) {
     const suggestion = await supabase.rpc('snd_search_suggestion', { p_query: params.q })
-    if (!suggestion.error && suggestion.data) {
-      didYouMean = suggestion.data as string
+    // Nothing matched for another reason (dates, price, area) and the closest
+    // title is the query itself: "Da li si mislio „IMT"?" for "IMT" helps no one.
+    const suggested = typeof suggestion.data === 'string' ? suggestion.data : null
+    const sameAsQuery =
+      suggested !== null && suggested.trim().toLowerCase() === params.q.trim().toLowerCase()
+    if (!suggestion.error && suggested && !sameAsQuery) {
+      didYouMean = suggested
 
       const fuzzy = await runSearch(true)
       if (!fuzzy.error) {

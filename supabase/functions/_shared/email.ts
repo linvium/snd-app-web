@@ -1,5 +1,7 @@
 import { createClient, type SupabaseClient } from 'jsr:@supabase/supabase-js@2'
 
+import { htmlToText, styleContent, wrapEmail } from './email-layout.ts'
+
 export interface EmailTemplateRow {
   key: string
   subject: string
@@ -23,6 +25,14 @@ export function createAdminClient(): SupabaseClient {
   return createClient(url, key, {
     auth: { persistSession: false, autoRefreshToken: false },
   })
+}
+
+/** Logo in the public `email-assets` bucket of this project. */
+export function emailLogoUrl(): string | null {
+  const url = Deno.env.get('SUPABASE_URL')
+  return url
+    ? `${url.replace(/\/$/, '')}/storage/v1/object/public/email-assets/snd-logo-email.png`
+    : null
 }
 
 export function appUrl(): string {
@@ -84,10 +94,18 @@ export function renderEmail(
   variables: Record<string, unknown>
 ): RenderedEmail {
   const vars = withDerivedVariables(variables)
+  const subject = renderTemplate(template.subject, vars, false)
+  const body = renderTemplate(template.html_body, vars, true)
   return {
-    subject: renderTemplate(template.subject, vars, false),
-    html: renderTemplate(template.html_body, vars, true),
-    text: template.text_body ? renderTemplate(template.text_body, vars, false) : null,
+    subject,
+    html: wrapEmail(styleContent(body), {
+      subject,
+      appUrl: vars.app_url,
+      logoUrl: emailLogoUrl(),
+    }),
+    text: template.text_body
+      ? renderTemplate(template.text_body, vars, false)
+      : htmlToText(body),
   }
 }
 
@@ -103,7 +121,7 @@ export interface SendResult {
  */
 export async function sendEmail(email: RenderedEmail, to: string): Promise<SendResult> {
   const apiKey = Deno.env.get('RESEND_API_KEY')
-  const from = Deno.env.get('EMAIL_FROM') ?? 'Stvar na dan <noreply@stvarnadan.rs>'
+  const from = Deno.env.get('EMAIL_FROM') ?? 'Stvar na Dan <noreply@stvarnadan.rs>'
 
   if (!apiKey) {
     return { ok: false, providerMessageId: null, error: 'RESEND_API_KEY is not set' }

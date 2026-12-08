@@ -9,6 +9,7 @@ export const MANAGER_ROOT = '/profile'
 export const MANAGER_LISTINGS = '/profile/listings'
 export const MANAGER_REQUESTS = '/profile/requests'
 export const MANAGER_FAVORITES = '/profile/favorites'
+export const MANAGER_RENTALS = '/profile/rentals'
 export const MANAGER_BILLING = '/profile/billing'
 export const MANAGER_SETTINGS = '/profile/settings'
 
@@ -21,6 +22,7 @@ export type ManagerNavKey =
   | 'overview'
   | 'listings'
   | 'requests'
+  | 'rentals'
   | 'favorites'
   | 'billing'
   | 'settings'
@@ -46,6 +48,7 @@ export const MANAGER_NAV: readonly ManagerNavItem[] = [
   { key: 'overview', href: MANAGER_ROOT, label: 'Pregled' },
   { key: 'listings', href: MANAGER_LISTINGS, label: 'Oglasi' },
   { key: 'requests', href: MANAGER_REQUESTS, label: 'Zahtevi', counter: 'unread' },
+  { key: 'rentals', href: MANAGER_RENTALS, label: 'Najmovi' },
   { key: 'favorites', href: MANAGER_FAVORITES, label: 'Omiljeni' },
   { key: 'billing', href: MANAGER_BILLING, label: 'Pretplata' },
   { key: 'settings', href: MANAGER_SETTINGS, label: 'Opcije'},
@@ -118,6 +121,7 @@ export function managerSubpageTitle(pathname: string): string | null {
   if (pathname.startsWith(MANAGER_SETTINGS)) return 'Podešavanja'
   if (pathname.startsWith(MANAGER_LISTINGS)) return 'Moji oglasi'
   if (pathname.startsWith(MANAGER_REQUESTS)) return 'Zahtevi'
+  if (pathname.startsWith(MANAGER_RENTALS)) return 'Moji najmovi'
   if (pathname.startsWith(MANAGER_FAVORITES)) return 'Omiljeni'
   if (pathname.startsWith(MANAGER_BILLING)) return 'Pretplata i krediti'
   return null

@@ -9,7 +9,13 @@ import { PageLoading } from '@/components/ui/page-loading'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { TextField } from '@/components/ui/text-field'
-import { useCurrentUser, useLocations, useUpdateProfile, useUploadAvatar } from '@/hooks/user'
+import {
+  useCurrentUser,
+  useLocations,
+  useSetDefaultLocation,
+  useUpdateProfile,
+  useUploadAvatar,
+} from '@/hooks/user'
 import { ApiError } from '@/lib/search'
 import {
   SETTINGS_LOCATIONS,
@@ -26,6 +32,11 @@ export default function EditProfilePage() {
   const { data: locations = [], isLoading: locationsLoading } = useLocations()
   const updateProfile = useUpdateProfile()
   const uploadAvatar = useUploadAvatar()
+  const setDefaultLocation = useSetDefaultLocation()
+  // The rest of the app (search, map, profile overview) reads locations.is_default,
+  // so that is the source of truth for this picker - not the unused
+  // user_profiles.primary_location_id it used to read and write on its own.
+  const currentDefaultId = locations.find((location) => location.is_default)?.id ?? ''
 
   const [firstName, setFirstName] = useState('')
   const [lastName, setLastName] = useState('')
@@ -50,9 +61,12 @@ export default function EditProfilePage() {
     setDisplayName(profile.display_name ?? '')
     setPhone(phoneLocalPart(profile.phone))
     setAbout(profile.about ?? '')
-    setPrimaryLocationId(profile.primary_location_id ?? '')
     if (!avatarFile) setAvatarPreview(profile.avatar_url ?? null)
   }, [user, avatarFile])
+
+  useEffect(() => {
+    setPrimaryLocationId(currentDefaultId)
+  }, [currentDefaultId])
 
   useEffect(() => {
     return () => {
@@ -123,6 +137,9 @@ export default function EditProfilePage() {
         about: about.trim() || null,
         primary_location_id: primaryLocationId || null,
       })
+      if (primaryLocationId && primaryLocationId !== currentDefaultId) {
+        await setDefaultLocation.mutateAsync(primaryLocationId)
+      }
       setSavedMessage('Sačuvano')
       setTimeout(() => router.push(SETTINGS_PROFILE), 600)
     } catch {
@@ -130,7 +147,7 @@ export default function EditProfilePage() {
     }
   }
 
-  const saving = updateProfile.isPending || uploadAvatar.isPending
+  const saving = updateProfile.isPending || uploadAvatar.isPending || setDefaultLocation.isPending
   const saveError =
     (uploadAvatar.error instanceof ApiError
       ? uploadAvatar.error.message

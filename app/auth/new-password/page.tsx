@@ -9,6 +9,9 @@ import { validatePassword } from '@/lib/auth'
 
 export default function NewPasswordPage() {
   const updatePassword = useUpdatePassword()
+  // Stay busy after success too: the redirect that follows can take a moment,
+  // and the button must not look idle (or be clicked again) in between.
+  const isBusy = updatePassword.isPending || updatePassword.isSuccess
   const [newPassword, setNewPassword] = useState('')
   const [confirmPassword, setConfirmPassword] = useState('')
   const [newPasswordError, setNewPasswordError] = useState('')
@@ -17,6 +20,7 @@ export default function NewPasswordPage() {
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault()
+    if (isBusy) return
     setShowErrors(true)
 
     const nextNewPasswordError = validatePassword(newPassword)
@@ -101,7 +105,7 @@ export default function NewPasswordPage() {
           </p>
         ) : null}
 
-        <Button type="submit" fullWidth loading={updatePassword.isPending}>
+        <Button type="submit" fullWidth loading={isBusy}>
           Sačuvaj lozinku
         </Button>
       </form>

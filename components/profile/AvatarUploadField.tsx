@@ -47,7 +47,7 @@ export function AvatarUploadField({
         disabled={disabled}
         onClick={() => inputRef.current?.click()}
         aria-label={previewUrl ? 'Promeni profilnu sliku' : 'Dodaj profilnu sliku'}
-        aria-invalid={error ? true : undefined}
+        aria-describedby={error ? 'avatar-error' : undefined}
         className={cn(
           'group relative size-[128px] overflow-hidden rounded-xl border border-dashed border-zinc-300 bg-zinc-100',
           'hover:border-brand-500 focus-visible:border-brand-500 focus-visible:ring-3 focus-visible:ring-brand-100',
@@ -78,7 +78,11 @@ export function AvatarUploadField({
         data-testid="avatar-file-input"
         onChange={handleChange}
       />
-      {error ? <p className="m-0 text-[13px] text-destructive">{error}</p> : null}
+      {error ? (
+        <p id="avatar-error" role="alert" className="m-0 text-[13px] text-destructive">
+          {error}
+        </p>
+      ) : null}
     </div>
   )
 }

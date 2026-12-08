@@ -28,6 +28,7 @@ import {
   canMutateTextMessage,
   formatMessageClock,
   isOwnTextMessage,
+  isTouchComposer,
   shouldSubmitComposerOnEnter,
   visibleMessageBody,
 } from '@/lib/messages'
@@ -73,8 +74,9 @@ export function TextMessageBubble({
   const deleted = Boolean(message.deleted_at)
   const body = visibleMessageBody(message)
   const clock = formatMessageClock(message.created_at)
-  // Hidden until we ship edit/delete in the thread UI.
-  const showActions = false && isOwnTextMessage({ message, userId }) && !editing
+  // Own text messages can be edited or deleted for 15 minutes; after that the
+  // menu still opens and explains why (the server enforces the same window).
+  const showActions = isOwnTextMessage({ message, userId }) && !editing && !deleted
 
   const rejectExpiredWindow = () => {
     toast(MESSAGE_MUTATION_WINDOW_EXPIRED, {
@@ -163,7 +165,7 @@ export function TextMessageBubble({
             value={draft}
             onChange={(event) => setDraft(event.target.value)}
             onKeyDown={(event) => {
-              if (!shouldSubmitComposerOnEnter(event)) return
+              if (!shouldSubmitComposerOnEnter(event, { touch: isTouchComposer() })) return
               event.preventDefault()
               if (editMessage.isPending) return
               saveEdit()

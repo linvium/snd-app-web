@@ -52,7 +52,7 @@ Deno.serve(async (req) => {
 
   const webhookSecret = Deno.env.get('PSP_WEBHOOK_SECRET')
   const signature = req.headers.get('x-psp-signature')
-  const fromProvider = Boolean(webhookSecret && signature && signature === webhookSecret)
+  const fromProvider = Boolean(webhookSecret && signature && constantTimeEqual(signature, webhookSecret))
 
   if (!fromProvider) {
     // No sandbox flag and no adapter secret: there is no way to pay through
@@ -112,3 +112,11 @@ Deno.serve(async (req) => {
 
   return jsonResponse({ data: outcome.data }, 200, corsHeaders)
 })
+
+/** Compares the shared secret without leaking how many leading bytes matched. */
+function constantTimeEqual(a: string, b: string): boolean {
+  if (a.length !== b.length) return false
+  let diff = 0
+  for (let i = 0; i < a.length; i++) diff |= a.charCodeAt(i) ^ b.charCodeAt(i)
+  return diff === 0
+}

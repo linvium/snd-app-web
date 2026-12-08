@@ -13,9 +13,8 @@ export interface VerifyOtpInput {
   token: string
 }
 
-export interface ResetPasswordInput {
-  email: string
-}
+/** Reset goes to whichever the account was registered with: email or phone. */
+export type ResetPasswordInput = { email: string; phone?: never } | { phone: string; email?: never }
 
 export interface UpdatePasswordInput {
   password: string

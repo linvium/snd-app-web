@@ -79,21 +79,20 @@ export function useVerifyOtp() {
 export function useResetPassword() {
   const router = useRouter()
 
-  // Phone-based password reset isn't supported yet — reset stays email-only.
-  const redirectToVerification = (email: string) => {
-    router.push(
-      `/auth/verify?identifier=${encodeURIComponent(email.trim().toLowerCase())}&channel=email&type=reset`
-    )
-  }
-
   return useMutation({
     mutationFn: (input: ResetPasswordInput) => authService.resetPassword(input),
     onSuccess: (_data, variables) => {
-      redirectToVerification(variables.email)
+      const [identifier, channel] = variables.phone
+        ? [variables.phone, 'phone']
+        : [(variables.email ?? '').trim().toLowerCase(), 'email']
+      router.push(
+        `/auth/verify?identifier=${encodeURIComponent(identifier)}&channel=${channel}&type=reset`
+      )
     },
-    onError: (_error, variables) => {
-      redirectToVerification(variables.email)
-    },
+    // No redirect on error: "user not found" is already swallowed in the
+    // service (no enumeration), so anything that reaches here means no email
+    // went out - rate limit or a broken SMTP setup. Sending the user on to
+    // type a code that never arrives is what made reset look broken.
   })
 }
 

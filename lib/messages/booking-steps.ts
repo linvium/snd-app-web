@@ -1,3 +1,4 @@
+import { pendingDateProposal } from '@/lib/messages/messages.helpers'
 import { requestExpiryCaption } from '@/lib/messages/request-review.helpers'
 import type { ConversationBookingSummary, ConversationRole } from '@/types/message'
 
@@ -64,7 +65,9 @@ export function bookingSteps(
   const status = booking.status
   const closed = CLOSED_STATUSES.has(status)
   const stage = bookingStageIndex(status)
-  const ownerPending = options?.viewerRole === 'owner' && status === 'requested' && !closed
+  const proposal = pendingDateProposal(booking)
+  const ownerPending =
+    options?.viewerRole === 'owner' && status === 'requested' && !closed && !proposal
 
   // The highlighted step is the one being waited on, not the one just reached:
   // a reservation that is `booked` has its booking behind it and is waiting to
@@ -100,9 +103,18 @@ export function bookingSteps(
       key: 'booked',
       // Before the answer the step is the answer being waited on; after it, it
       // is the reservation the answer made.
-      title: ownerPending ? 'Tvoja potvrda' : stage >= 1 ? 'Rezervisano' : 'Potvrda vlasnika',
-      detail:
-        stage >= 1
+      title: proposal
+        ? options?.viewerRole === 'renter'
+          ? 'Tvoj odgovor na predlog'
+          : 'Odgovor zakupca'
+        : ownerPending
+          ? 'Tvoja potvrda'
+          : stage >= 1
+            ? 'Rezervisano'
+            : 'Potvrda vlasnika',
+      detail: proposal
+        ? `Predlog: ${formatTicketDate(proposal.start)} → ${formatTicketDate(proposal.end)}`
+        : stage >= 1
           ? (formatStamp(booking.booked_at ?? booking.accepted_at) ?? 'Potvrđeno')
           : ownerPending
             ? requestExpiryCaption(booking.requested_at)
@@ -130,13 +142,19 @@ export function bookingSteps(
     {
       key: 'rated',
       title: 'Ocenjeno',
+      // "rated" starts with the first review; the step is finished only once
+      // both reviews are in and published.
       detail:
-        stage >= 4
-          ? formatStamp(booking.rated_at)
-          : stage === 3
-            ? 'Ostavite ocene'
-            : null,
-      state: stateAt(4),
+        stage >= 4 && !booking.reviews_published
+          ? booking.viewer_has_reviewed
+            ? 'Čeka drugu ocenu'
+            : 'Čeka tvoju ocenu'
+          : stage >= 4
+            ? formatStamp(booking.rated_at)
+            : stage === 3
+              ? 'Ostavite ocene'
+              : null,
+      state: stage >= 4 && !booking.reviews_published ? 'current' : stateAt(4),
     }
   )
 

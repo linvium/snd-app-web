@@ -10,6 +10,28 @@ import type {
 
 const getClient = () => createClient()
 
+/**
+ * Phone accounts reset with a one-time SMS code: the code signs the owner in,
+ * and /auth/new-password then sets the new password on that session.
+ * `shouldCreateUser: false` keeps an unknown number from becoming an account;
+ * the "no such user" answer is swallowed like the email path does, so the
+ * form never tells anyone which numbers are registered.
+ */
+async function sendPhoneResetCode(supabase: ReturnType<typeof createClient>, phone: string) {
+  const { error } = await supabase.auth.signInWithOtp({ phone, options: { shouldCreateUser: false } })
+  if (error && !isUnknownAccountError(error)) throw error
+}
+
+export function isUnknownAccountError(error: { message?: string; code?: string }): boolean {
+  const message = (error.message ?? '').toLowerCase()
+  return (
+    error.code === 'otp_disabled' ||
+    error.code === 'user_not_found' ||
+    message.includes('not found') ||
+    message.includes('signups not allowed')
+  )
+}
+
 export const authService = {
   signUp: async (input: SignUpInput) => {
     const supabase = getClient()
@@ -54,9 +76,13 @@ export const authService = {
     return data
   },
 
-  resetPassword: async ({ email }: ResetPasswordInput) => {
+  resetPassword: async (input: ResetPasswordInput) => {
     const supabase = getClient()
-    const { error } = await supabase.auth.resetPasswordForEmail(email.trim().toLowerCase())
+    if (input.phone) {
+      await sendPhoneResetCode(supabase, input.phone)
+      return
+    }
+    const { error } = await supabase.auth.resetPasswordForEmail((input.email ?? '').trim().toLowerCase())
     // Avoid user enumeration — ignore "not found" style errors
     if (error && !error.message.toLowerCase().includes('not found')) throw error
   },
@@ -71,8 +97,12 @@ export const authService = {
   resendOtp: async ({ email, phone, flowType }: ResendOtpInput) => {
     const supabase = getClient()
 
+    if (flowType === 'reset' && phone) {
+      await sendPhoneResetCode(supabase, phone)
+      return
+    }
+
     if (flowType === 'reset') {
-      // Phone-based password reset isn't supported yet — reset stays email-only.
       const normalizedEmail = (email ?? '').trim().toLowerCase()
       const { error } = await supabase.auth.resetPasswordForEmail(normalizedEmail)
       if (error && !error.message.toLowerCase().includes('not found')) throw error

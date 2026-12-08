@@ -61,6 +61,8 @@ const RESPONSE_ACTIONS: readonly BookingResponseAction[] = [
   'propose',
   'mark_picked_up',
   'mark_returned',
+  'accept_proposal',
+  'decline_proposal',
 ]
 
 export function isBookingResponseAction(value: unknown): value is BookingResponseAction {
