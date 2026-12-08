@@ -23,7 +23,6 @@ const valid = (overrides: Partial<ListingFormValues> = {}): ListingFormValues =>
   price3DaysRsd: 2100,
   price7DaysRsd: 4200,
   locationIds: ['loc-1'],
-  cancellationPolicy: 'flexible',
   itemValueRsd: 25000,
   ...overrides,
 })

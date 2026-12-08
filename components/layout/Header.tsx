@@ -42,7 +42,7 @@ const ACCOUNT_MENU_ITEMS = [
   { href: MANAGER_REQUESTS, label: 'Zahtevi' },
   { href: MANAGER_RENTALS, label: 'Moji najmovi' },
   { href: MANAGER_FAVORITES, label: 'Omiljeni' },
-  { href: MANAGER_BILLING, label: 'Pretplata i krediti' },
+  { href: MANAGER_BILLING, label: 'Krediti' },
   { href: MANAGER_SETTINGS, label: 'Opcije' },
 ] as const
 

@@ -4,7 +4,7 @@ import { createPublicClient } from '@/lib/supabase/public'
 
 export const revalidate = 300
 
-/** The public price list: active subscription plans and credit packs. */
+/** The public price list: the active credit packs. */
 export async function GET() {
   const catalog = await loadBillingCatalog(createPublicClient())
   return apiOk(catalog)

@@ -5,7 +5,7 @@ import { parseBillingOrderInput } from '@/lib/billing/billing.helpers'
 import { createBillingCheckout } from '@/lib/billing/billing.server'
 
 /**
- * Starts buying a subscription plan or a credit pack.
+ * Starts buying a credit pack.
  *
  * Answers with where to send the owner next: the provider's hosted checkout,
  * or - in sandbox mode - back to the billing page to confirm by hand.

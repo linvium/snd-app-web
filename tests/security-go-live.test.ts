@@ -80,3 +80,68 @@ describe('security headers', () => {
     expect(permissions).toContain('geolocation=(self)')
   })
 })
+
+describe('account soft delete (8.12.2026)', () => {
+  const sql = readFileSync(
+    join(__dirname, '../supabase/migrations/20261208160703_account_soft_delete.sql'),
+    'utf8'
+  )
+
+  it('only the service role can delete an account', () => {
+    expect(sql).toMatch(/revoke all on function public\.snd_soft_delete_account\(uuid\) from public, anon, authenticated/)
+    expect(sql).toMatch(/grant execute on function public\.snd_soft_delete_account\(uuid\) to service_role/)
+  })
+
+  it('refuses while a booking is active and bans + signs out the auth user', () => {
+    expect(sql).toContain("raise exception 'ACTIVE_BOOKINGS'")
+    // GoTrue cannot scan 'infinity' (500 on /user), so the follow-up migration
+    // bans until a real date and drops the password.
+    const fix = readFileSync(
+      join(__dirname, '../supabase/migrations/20261208163310_account_soft_delete_ban_date.sql'),
+      'utf8'
+    )
+    expect(fix).toContain("banned_until = ''2999-12-31 00:00:00+00'', encrypted_password = ''''")
+    expect(fix).toContain("set banned_until = '2999-12-31 00:00:00+00'")
+    expect(sql).toContain('delete from auth.sessions where user_id = p_user_id')
+    expect(sql).toContain("then 'deleted+' || v_stamp || '+' || lower(v_user.email)")
+  })
+
+  it('stops mail to deleted accounts', () => {
+    expect(sql).toMatch(/where id = p_to_user_id and status = 'deleted'/)
+  })
+})
+
+describe('credits only, no subscription plans (8.12.2026)', () => {
+  const sql = readFileSync(
+    join(__dirname, '../supabase/migrations/20261208173803_credits_only_no_subscriptions.sql'),
+    'utf8'
+  )
+
+  it('switches every plan off and refuses a new plan order', () => {
+    expect(sql).toContain('update public.billing_plans set is_active = false')
+    expect(sql).toContain("raise exception ''VALIDATION_FAILED''")
+  })
+
+  it('leaves no published page talking about a subscription', () => {
+    expect(sql).toContain("lower(content) like '%pretplat%'")
+    expect(sql).toContain("raise exception 'subscription copy still on: %'")
+  })
+})
+
+describe('credit history is paged and private (8.12.2026)', () => {
+  const sql = readFileSync(
+    join(__dirname, '../supabase/migrations/20261208180207_credit_history_paginated.sql'),
+    'utf8'
+  )
+
+  it('reads only the caller\'s own movements, a capped page at a time', () => {
+    expect(sql).toContain('where tx.user_id = v_user_id')
+    expect(sql).toContain('least(greatest(coalesce(p_page_size, 5), 1), 50)')
+    expect(sql).toContain("raise exception 'UNAUTHENTICATED'")
+  })
+
+  it('is not callable anonymously', () => {
+    expect(sql).toContain('from public, anon;')
+    expect(sql).toContain('to authenticated;')
+  })
+})

@@ -4,9 +4,9 @@ import type {
   BillingCheckoutResponse,
   BillingOrder,
   BillingSummary,
-  CancelSubscriptionResponse,
   ConfirmBillingOrderResponse,
   CreateBillingOrderInput,
+  CreditHistoryPage,
 } from '@/types/billing'
 import type { ApiErrorBody } from '@/types/search'
 
@@ -42,6 +42,15 @@ export const billingService = {
     return payload.data
   },
 
+  history: async (page: number, signal?: AbortSignal): Promise<CreditHistoryPage> => {
+    const response = await fetch(`/api/v1/billing/history?page=${page}`, {
+      signal,
+      headers: { Accept: 'application/json' },
+    })
+    const payload = await parseJson<{ data: CreditHistoryPage }>(response)
+    return payload.data
+  },
+
   startCheckout: async (input: CreateBillingOrderInput): Promise<BillingCheckoutResponse> => {
     const response = await fetch('/api/v1/billing/orders', {
       method: 'POST',
@@ -66,15 +75,6 @@ export const billingService = {
       headers: JSON_HEADERS,
     })
     const payload = await parseJson<{ data: ConfirmBillingOrderResponse }>(response)
-    return payload.data
-  },
-
-  cancelSubscription: async (): Promise<CancelSubscriptionResponse> => {
-    const response = await fetch('/api/v1/billing/subscription/cancel', {
-      method: 'POST',
-      headers: JSON_HEADERS,
-    })
-    const payload = await parseJson<{ data: CancelSubscriptionResponse }>(response)
     return payload.data
   },
 }

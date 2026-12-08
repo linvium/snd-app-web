@@ -9,9 +9,9 @@ and do not need setting.
 
 | Secret | Used by | What happens without it |
 | --- | --- | --- |
-| `STRIPE_SECRET_KEY` | `payment-checkout`, `subscription-cancel`, `stripe-webhook` | Buying a plan or credits answers 503 "Plaćanje trenutno nije dostupno". Nothing is charged and no order is consumed. Cancelling a Stripe-billed plan also answers 503 and marks nothing. |
+| `STRIPE_SECRET_KEY` | `payment-checkout`, `stripe-webhook` | Buying credits answers 503 "Plaćanje trenutno nije dostupno". Nothing is charged and no order is consumed. The same happens when a pack's catalogue price is missing in Stripe or does not match `credit_packs`. |
 | `STRIPE_WEBHOOK_SECRET` | `stripe-webhook` | Every delivery is rejected 400, so orders are paid and never delivered. Set this before taking a single live payment. |
-| `PAYMENT_PROVIDER` | all three | Defaults to `stripe`. Only affects orders created from now on - an existing order or plan settles, renews and cancels through the provider it was created with. |
+| `PAYMENT_PROVIDER` | `payment-checkout`, `stripe-webhook` | Defaults to `stripe`. Only affects orders created from now on - an existing order settles through the provider it was created with. |
 | `RESEND_API_KEY` | `send-email` | Mail stays queued in `email_messages` with `last_error = 'RESEND_API_KEY is not set'`. Nothing is lost, nothing is delivered. |
 | `EMAIL_FROM` | `send-email` | Falls back to `Stvar na Dan <noreply@stvarnadan.rs>`. Must be a domain verified with Resend. |
 | `APP_URL` | `send-email`, `payment-checkout` | Falls back to `https://stvarnadan.rs`. Every `{{thread_url}}` and `{{billing_url}}` in a mail and both Stripe return URLs are built from it, so a staging project must set its own or its owners land on production. |
@@ -26,60 +26,42 @@ and do not need setting.
 
 SND does not charge for renting: the renter pays the owner directly, and there
 is no payment link, fee or payout anywhere in a booking. What the platform
-charges for is listing, in one of two ways:
-
-- **a subscription** - a monthly plan (`billing_plans`) with a cap on how many
-  listings may be published at the same time;
-- **listing credits** - one credit publishes one listing, bought in packs
-  (`credit_packs`) where a bigger pack is cheaper per credit. A trigger on
-  `credit_packs` refuses any price edit that breaks that ladder.
+charges for is listing, with **listing credits**: one credit publishes one
+listing, bought in packs (`credit_packs`) where a bigger pack is cheaper per
+credit. A trigger on `credit_packs` refuses any price edit that breaks that
+ladder. (Monthly plans existed until 8.12.2026 and were dropped before launch;
+`billing_plans` and `user_subscriptions` stay only as history.)
 
 The core is provider-neutral. An order (`billing_orders`) is a row with a token
-and an amount; `snd_settle_billing_order` is the only way it turns into credits
-or a current plan, and it knows nothing about who collected the money. A
-provider is an adapter in `_shared/payments/` implementing three methods - open
-a checkout, interpret a webhook, stop a subscription - plus an entry in the
-registry in `_shared/payments/index.ts`.
+and an amount; `snd_settle_billing_order` is the only way it turns into
+credits, and it knows nothing about who collected the money. A provider is an
+adapter in `_shared/payments/` implementing two methods - open a checkout and
+interpret a webhook - plus an entry in the registry in `_shared/payments/index.ts`.
 
 ```
-owner picks a plan or a credit pack on /pricing or /profile/billing
+owner picks a credit pack on /pricing or /profile/billing
   → POST /api/v1/billing/orders              (Next, requires a session)
   → snd_create_billing_order                  (order row + token)
   → payment-checkout                          (checks the caller owns the order)
   → adapter.createCheckout                    → provider-hosted page
   → owner pays, returns to /profile/billing?order=<token>&status=success
   → provider calls stripe-webhook             (signature verified)
-  → snd_settle_billing_order                  → credits on the ledger, or a current plan + mail
+  → snd_settle_billing_order                  → credits on the ledger + mail
 ```
 
 The return from the provider is treated as a hint, never as proof: the billing
 page shows "Potvrđujemo uplatu" and polls the order until the webhook has
 settled it.
 
-Later periods of a plan arrive as `invoice.paid` → `snd_renew_subscription`,
-which moves the period end forward. Cancelling from the billing page goes
-through `subscription-cancel`, which tells the provider to stop at the end of
-the period and only then marks the plan; when the provider finally ends it,
-`customer.subscription.deleted` → `snd_end_subscription` expires the plan and
-pauses whatever no longer fits.
-
 ### Listing limits
 
 Publishing is metered in the database, not the API: owners can update their
 own `listings` row under RLS, so a check in a route would be skippable. The
 trigger `snd_enforce_listing_entitlement` lets a listing become `published` if
-it is already unlocked, or if the current plan has a free slot, or by spending
-one credit (which unlocks it for good). Otherwise the update fails with
-`LISTING_LIMIT_REACHED`, which the API returns as 402. The service role and
-SQL run without a request JWT (migrations, seed scripts) are not metered.
-
-Plans without a provider subscription (the sandbox path) only end by the clock.
-Schedule the sweep that expires them and pauses listings above the limit:
-
-```sql
-select cron.schedule('snd-enforce-listing-limits', '7 * * * *',
-  'select public.snd_enforce_listing_limits()');
-```
+it is already unlocked, or by spending one credit (which unlocks it for good).
+Otherwise the update fails with `LISTING_LIMIT_REACHED`, which the API returns
+as 402. The service role and SQL run without a request JWT (migrations, seed
+scripts) are not metered.
 
 ### Stripe setup
 
@@ -87,14 +69,19 @@ select cron.schedule('snd-enforce-listing-limits', '7 * * * *',
 2. Add an endpoint at `https://<project-ref>.supabase.co/functions/v1/stripe-webhook`
    subscribed to `checkout.session.completed`, `checkout.session.expired`,
    `checkout.session.async_payment_succeeded`, `checkout.session.async_payment_failed`,
-   `payment_intent.payment_failed`, `invoice.paid` and
-   `customer.subscription.deleted`. Put its signing secret in
+   and `payment_intent.payment_failed`. Put its signing secret in
    `STRIPE_WEBHOOK_SECRET`.
-3. Leave `PAYMENT_MANUAL_CONFIRM` unset.
+3. Create one product per credit pack, each with one active **one-time** price
+   in RSD whose `lookup_key` is `snd_credits_<pack key>` (`snd_credits_single`,
+   `snd_credits_pack_10`, `snd_credits_pack_25`, `snd_credits_pack_50`) and whose
+   amount equals `credit_packs.price_minor`. Do it in test and again in live -
+   the keys are the same, so the database needs no change. To change a price,
+   create a new price with the same lookup key (`transfer_lookup_key`) and
+   update `credit_packs` in the same step; until both match, checkout answers 503.
+4. Leave `PAYMENT_MANUAL_CONFIRM` unset.
 
 Checkout is hosted and card-only, so no card data and no publishable key ever
-reach an SND page. Plans use an inline recurring price, so nothing has to be
-created in the Stripe dashboard. Sessions are clamped to the order's own
+reach an SND page. Sessions are clamped to the order's own
 two-hour deadline.
 
 RSD works: Stripe treats it as a two-decimal currency, so `amount_minor` (para)

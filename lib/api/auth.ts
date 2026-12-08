@@ -16,9 +16,18 @@ export async function requireUser(options: { emailVerified?: boolean } = { email
 
   const { data: row } = await supabase
     .from('users')
-    .select('email, email_verified_at, phone_verified_at')
+    .select('email, email_verified_at, phone_verified_at, status')
     .eq('id', user.id)
     .maybeSingle()
+
+  // A deleted (or suspended) account keeps a valid access token for up to an
+  // hour after the ban; it must not be able to do anything with it.
+  if (row?.status && row.status !== 'active') {
+    return {
+      ok: false as const,
+      response: apiError(401, ERROR_CODES.UNAUTHENTICATED, 'Ovaj nalog više ne postoji.'),
+    }
+  }
 
   // A phone-only account has no email at all - its verified phone counts the
   // same as a verified email for anything gated on "the account is confirmed".

@@ -118,5 +118,4 @@ export type StepKey =
   | 'category'
   | 'price'
   | 'locations'
-  | 'cancellation'
   | 'value'

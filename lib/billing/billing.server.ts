@@ -1,15 +1,14 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 
 import { apiError, ERROR_CODES } from '@/lib/api/response'
-import { BILLING_PATH } from '@/lib/billing/billing.helpers'
+import { BILLING_PATH, CREDIT_HISTORY_PAGE_SIZE } from '@/lib/billing/billing.helpers'
 import type {
   BillingCatalog,
   BillingCheckoutResponse,
   BillingOrder,
-  BillingPlan,
   BillingSummary,
-  CancelSubscriptionResponse,
   ConfirmBillingOrderResponse,
+  CreditHistoryPage,
   CreateBillingOrderInput,
   CreditPack,
 } from '@/types/billing'
@@ -26,29 +25,15 @@ function invokeStatus(error: unknown): number | undefined {
  * session-less client and cache it.
  */
 export async function loadBillingCatalog(supabase: SupabaseClient): Promise<BillingCatalog> {
-  const [{ data: plans, error: plansError }, { data: packs, error: packsError }] = await Promise.all([
-    supabase
-      .from('billing_plans')
-      .select('key, name, description, listing_limit, price_minor, currency, interval_months, sort_order')
-      .eq('is_active', true)
-      .order('sort_order', { ascending: true }),
-    supabase
-      .from('credit_packs')
-      .select('key, name, credits, price_minor, currency, sort_order')
-      .eq('is_active', true)
-      .order('credits', { ascending: true }),
-  ])
+  const { data: packs, error } = await supabase
+    .from('credit_packs')
+    .select('key, name, credits, price_minor, currency, sort_order')
+    .eq('is_active', true)
+    .order('credits', { ascending: true })
 
-  if (plansError) console.error('[billing] plans failed', plansError)
-  if (packsError) console.error('[billing] packs failed', packsError)
+  if (error) console.error('[billing] packs failed', error)
 
   return {
-    plans: ((plans ?? []) as BillingPlan[]).map((plan) => ({
-      ...plan,
-      listing_limit: Number(plan.listing_limit),
-      price_minor: Number(plan.price_minor),
-      interval_months: Number(plan.interval_months),
-    })),
     packs: ((packs ?? []) as CreditPack[]).map((pack) => ({
       ...pack,
       credits: Number(pack.credits),
@@ -73,17 +58,30 @@ export async function getBillingSummary(
   return data as BillingSummary
 }
 
+export async function getCreditHistory(
+  supabase: SupabaseClient,
+  page: number
+): Promise<CreditHistoryPage | ErrorResult> {
+  const { data, error } = await supabase.rpc('snd_credit_history', {
+    p_page: page,
+    p_page_size: CREDIT_HISTORY_PAGE_SIZE,
+  })
+
+  if (error) {
+    if ((error.message ?? '').includes('UNAUTHENTICATED')) {
+      return { response: apiError(401, ERROR_CODES.UNAUTHENTICATED, 'Prijavi se da nastaviš.') }
+    }
+    console.error('[billing] history failed', error)
+    return { response: apiError(500, ERROR_CODES.INTERNAL, 'Nešto je krenulo naopako.') }
+  }
+
+  return data as CreditHistoryPage
+}
+
 function orderRpcError(error: RpcError): ReturnType<typeof apiError> {
   const message = error.message ?? ''
   if (message.includes('UNAUTHENTICATED')) {
     return apiError(401, ERROR_CODES.UNAUTHENTICATED, 'Prijavi se da nastaviš.')
-  }
-  if (message.includes('SUBSCRIPTION_ACTIVE')) {
-    return apiError(
-      409,
-      ERROR_CODES.CONFLICT,
-      'Već imaš aktivnu pretplatu. Drugi paket možeš da izabereš kada ona istekne.'
-    )
   }
   if (message.includes('NOT_FOUND')) {
     return apiError(404, ERROR_CODES.NOT_FOUND, 'Paket nije pronađen.')
@@ -206,29 +204,4 @@ export async function confirmBillingOrder(
 
   const payload = (data as { data?: { already_paid?: boolean } } | null)?.data
   return { token, alreadyPaid: Boolean(payload?.already_paid) }
-}
-
-export async function cancelSubscription(
-  supabase: SupabaseClient
-): Promise<CancelSubscriptionResponse | ErrorResult> {
-  const { data, error } = await supabase.functions.invoke('subscription-cancel', { body: {} })
-
-  if (error) {
-    switch (invokeStatus(error)) {
-      case 401:
-        return { response: apiError(401, ERROR_CODES.UNAUTHENTICATED, 'Prijavi se da nastaviš.') }
-      case 404:
-        return { response: apiError(404, ERROR_CODES.NOT_FOUND, 'Nemaš aktivnu pretplatu.') }
-      case 503:
-        return {
-          response: apiError(503, ERROR_CODES.INTERNAL, 'Otkazivanje trenutno nije dostupno. Javi se podršci.'),
-        }
-      default:
-        console.error('[billing] cancel failed', error)
-        return { response: apiError(502, ERROR_CODES.INTERNAL, 'Pretplata nije otkazana. Pokušaj ponovo.') }
-    }
-  }
-
-  const payload = (data as { data?: { current_period_end?: string | null } } | null)?.data
-  return { currentPeriodEnd: payload?.current_period_end ?? null }
 }

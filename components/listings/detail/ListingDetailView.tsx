@@ -6,7 +6,6 @@ import { useCallback, useState } from 'react'
 import { ContactOwnerDialog } from '@/components/listings/ContactOwnerCard'
 import { ListingOwnerRequests } from '@/components/listings/ListingOwnerRequests'
 import BookingCard from '@/components/listings/detail/BookingCard'
-import CancellationTerms from '@/components/listings/detail/CancellationTerms'
 import ListingDescription from '@/components/listings/detail/ListingDescription'
 import ListingGallery from '@/components/listings/detail/ListingGallery'
 import ListingHeader from '@/components/listings/detail/ListingHeader'
@@ -162,7 +161,6 @@ export default function ListingDetailView({
                 null (an item with no description) leaves no orphan hairline. */}
             <div className="divide-y divide-border overflow-hidden rounded-xl border border-border bg-card [&>section]:p-5">
               <ListingDescription description={listing.description} />
-              <CancellationTerms policy={listing.cancellation_policy} />
               <PickupLocation
                 locations={listing.pickup_locations}
                 distanceMeters={listing.distance_m}

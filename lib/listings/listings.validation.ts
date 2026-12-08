@@ -9,7 +9,6 @@ import {
   RSD_TO_PARA,
   TITLE_MAX,
   TITLE_MIN,
-  type CancellationPolicy,
   type StepKey,
 } from '@/types/listing'
 
@@ -24,7 +23,6 @@ export interface ListingFormValues {
   price3DaysRsd: number | null
   price7DaysRsd: number | null
   locationIds: string[]
-  cancellationPolicy: CancellationPolicy
   itemValueRsd: number | null
 }
 
@@ -51,7 +49,6 @@ const STEP_MESSAGES: Record<StepKey, string> = {
   category: 'Izaberi kategoriju',
   price: 'Unesi cenu za 1 dan',
   locations: 'Izaberi mesto predaje',
-  cancellation: 'Izaberi uslove otkazivanja',
   value: 'Proveri vrednost predmeta',
 }
 
