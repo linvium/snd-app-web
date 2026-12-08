@@ -1,6 +1,6 @@
 import 'jsr:@supabase/functions-js/edge-runtime.d.ts'
 import { createClient } from 'jsr:@supabase/supabase-js@2'
-import { createSession } from '../_shared/didit.ts'
+import { createSession, DiditApiError } from '../_shared/didit.ts'
 import { corsHeaders, jsonResponse } from '../_shared/helpers.ts'
 import { createAdminClient, getVerificationByUserId, upsertVerification } from '../_shared/store.ts'
 
@@ -81,6 +81,11 @@ Deno.serve(async (req) => {
     )
   } catch (err) {
     console.error('Failed to create Didit session:', err)
+    // Out of Didit credit (or a broken key/workflow) is ours to fix, not the
+    // user's to retry: say so with its own code so the app can word it.
+    if (err instanceof DiditApiError && err.isAccountProblem) {
+      return jsonResponse({ error: 'KYC_UNAVAILABLE' }, 503, corsHeaders)
+    }
     return jsonResponse({ error: 'could not start verification' }, 502, corsHeaders)
   }
 })

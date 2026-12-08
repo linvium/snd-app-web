@@ -90,53 +90,57 @@ export default function ListingHeader({ listing }: { listing: ListingDetail }) {
 
   return (
     <header className="flex flex-col gap-2">
-      <button
-        type="button"
-        data-testid="mobile-back"
-        aria-label="Nazad"
-        onClick={() => {
-          if (typeof window !== 'undefined' && window.history.length > 1) {
-            router.back()
-            return
-          }
-          router.push('/')
-        }}
-        className="-ml-2 mb-1 grid size-10 place-items-center rounded-md text-foreground hover:bg-muted md:hidden"
-      >
-        <ChevronLeftIcon className="size-[22px]" strokeWidth={2} aria-hidden />
-      </button>
-      {listing.category ? (
-        <nav aria-label="Putanja kategorije" className="text-[13px] text-muted-foreground">
-          {/* Only the leaf survives on a phone — the full trail wraps to three
-              lines and pushes the title below the fold (doc 04 §4). */}
-          <ol className="m-0 flex list-none flex-wrap items-center gap-1 p-0">
-            <li className="hidden md:block">
-              <Link href="/" className="text-muted-foreground no-underline hover:underline">
-                Početna
-              </Link>
-            </li>
-            {listing.category.breadcrumb.map((crumb, index, all) => (
-              <li
-                key={crumb.slug}
-                className={cn(
-                  'flex items-center gap-1',
-                  index < all.length - 1 && 'hidden md:flex'
-                )}
-              >
-                <span className="hidden text-zinc-300 md:inline" aria-hidden>
-                  ›
-                </span>
-                <Link
-                  href={`/search?category=${crumb.slug}`}
-                  className="text-muted-foreground no-underline hover:underline"
-                >
-                  {crumb.name}
+      {/* On a phone the gallery sits above this header, so the back button
+          shares a row with the category instead of leaving an empty line. */}
+      <div className="flex items-center gap-1">
+        <button
+          type="button"
+          data-testid="mobile-back"
+          aria-label="Nazad"
+          onClick={() => {
+            if (typeof window !== 'undefined' && window.history.length > 1) {
+              router.back()
+              return
+            }
+            router.push('/')
+          }}
+          className="-ml-2 grid size-9 flex-none place-items-center rounded-md text-foreground hover:bg-muted md:hidden"
+        >
+          <ChevronLeftIcon className="size-[22px]" strokeWidth={2} aria-hidden />
+        </button>
+        {listing.category ? (
+          <nav aria-label="Putanja kategorije" className="text-[13px] text-muted-foreground">
+            {/* Only the leaf survives on a phone — the full trail wraps to three
+                lines and pushes the title below the fold (doc 04 §4). */}
+            <ol className="m-0 flex list-none flex-wrap items-center gap-1 p-0">
+              <li className="hidden md:block">
+                <Link href="/" className="text-muted-foreground no-underline hover:underline">
+                  Početna
                 </Link>
               </li>
-            ))}
-          </ol>
-        </nav>
-      ) : null}
+              {listing.category.breadcrumb.map((crumb, index, all) => (
+                <li
+                  key={crumb.slug}
+                  className={cn(
+                    'flex items-center gap-1',
+                    index < all.length - 1 && 'hidden md:flex'
+                  )}
+                >
+                  <span className="hidden text-zinc-300 md:inline" aria-hidden>
+                    ›
+                  </span>
+                  <Link
+                    href={`/search?category=${crumb.slug}`}
+                    className="text-muted-foreground no-underline hover:underline"
+                  >
+                    {crumb.name}
+                  </Link>
+                </li>
+              ))}
+            </ol>
+          </nav>
+        ) : null}
+      </div>
 
       <div className="flex items-start justify-between gap-4">
         <h1 className="m-0 text-[22px] leading-tight font-semibold text-card-foreground md:text-[28px]">
@@ -230,12 +234,11 @@ export default function ListingHeader({ listing }: { listing: ListingDetail }) {
         )}
 
         <span>
-          <Link
-            href={`/users/${owner.id}`}
-            className="font-medium text-card-foreground no-underline hover:underline"
-          >
+          {/* Plain text: there is no public profile page yet, and the old
+              /users/<id> link was a 404 on every listing. */}
+          <span className="font-medium text-card-foreground" data-testid="listing-owner-name">
             {owner.display_name}
-          </Link>
+          </span>
         </span>
 
         {/* Shown only while the verification is current (doc 04 §5). */}

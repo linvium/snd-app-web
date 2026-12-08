@@ -171,6 +171,20 @@ describe('bookingSteps', () => {
     expect(steps[1].detail).toBe('Čeka odgovor')
   })
 
+  it('shows whose turn it is while the owner\'s date proposal is pending', () => {
+    const proposed = booking({
+      status: 'requested',
+      proposed_start_date: '2026-12-29',
+      proposed_end_date: '2026-12-30',
+    })
+    const owner = bookingSteps(proposed, { viewerRole: 'owner' })
+    expect(owner[1].title).toBe('Odgovor zakupca')
+    expect(owner[1].detail).toMatch(/^Predlog: /)
+    expect(owner[1].state).toBe('current')
+    const renter = bookingSteps(proposed, { viewerRole: 'renter' })
+    expect(renter[1].title).toBe('Tvoj odgovor na predlog')
+  })
+
   it('has no payment step anywhere in the lifecycle', () => {
     for (const status of ['requested', 'booked', 'picked_up', 'returned', 'rated']) {
       const titles = bookingSteps(booking({ status })).map((step) => `${step.title} ${step.detail ?? ''}`)
@@ -222,8 +236,16 @@ describe('bookingSteps', () => {
     expect(steps[1].detail).toBe('Odbijen')
   })
 
-  it('completes every step on a rated rental', () => {
-    const steps = bookingSteps(booking({ status: 'rated' }))
+  it('completes every step once both reviews are published', () => {
+    const steps = bookingSteps(booking({ status: 'rated', reviews_published: true }))
     expect(steps.map((step) => step.state)).toEqual(['done', 'done', 'done', 'done', 'done'])
+  })
+
+  it('keeps the review step open until the other side has rated too', () => {
+    const mine = bookingSteps(booking({ status: 'rated', viewer_has_reviewed: true }))
+    expect(mine[4].state).toBe('current')
+    expect(mine[4].detail).toBe('Čeka drugu ocenu')
+    const theirs = bookingSteps(booking({ status: 'rated', viewer_has_reviewed: false }))
+    expect(theirs[4].detail).toBe('Čeka tvoju ocenu')
   })
 })

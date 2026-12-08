@@ -153,9 +153,47 @@ describe('boundsOf', () => {
 })
 
 describe('search map tiles', () => {
-  it('uses the light Carto Voyager basemap instead of default OSM tiles', () => {
-    expect(SEARCH_MAP_TILE_URL).toContain('basemaps.cartocdn.com')
-    expect(SEARCH_MAP_TILE_URL).toContain('voyager')
-    expect(SEARCH_MAP_TILE_ATTRIBUTION).toContain('CARTO')
+  // Carto's keyless basemaps started answering "API KEY REQUIRED" (Dec 2026)
+  // and the search map went blank; OSM tiles need no key.
+  it('uses OpenStreetMap tiles, which need no API key', () => {
+    expect(SEARCH_MAP_TILE_URL).toBe('https://tile.openstreetmap.org/{z}/{x}/{y}.png')
+    expect(SEARCH_MAP_TILE_URL).not.toContain('cartocdn')
+    expect(SEARCH_MAP_TILE_ATTRIBUTION).toContain('OpenStreetMap')
+  })
+})
+
+
+describe('mergeOverlappingClusters', () => {
+  const pin = (id: string, lat: number, lng: number, city: string) =>
+    ({ id, approx_latitude: lat, approx_longitude: lng, city }) as unknown as import('@/types/search').MapPin
+
+  it('merges neighbouring municipalities that would overlap when zoomed out', async () => {
+    const { buildMapEntries } = await import('@/lib/search/map.clustering')
+    const pins = [
+      pin('a', 44.80, 20.47, 'Vračar'),
+      pin('b', 44.81, 20.46, 'Vračar'),
+      pin('c', 44.82, 20.45, 'Stari grad'),
+      pin('d', 44.81, 20.40, 'Novi Beograd'),
+      pin('e', 43.32, 21.90, 'Niš'),
+    ]
+    const entries = buildMapEntries(pins, 7)
+    expect(entries).toHaveLength(2)
+    const belgrade = entries.find((e) => e.kind === 'cluster' && e.count === 4)
+    expect(belgrade).toBeDefined()
+    expect(belgrade && belgrade.kind === 'cluster' ? belgrade.label : null).toBe('Vračar')
+  })
+
+  it('keeps clusters apart once there is room on screen', async () => {
+    const { buildMapEntries } = await import('@/lib/search/map.clustering')
+    const pins = [pin('a', 44.80, 20.47, 'Vračar'), pin('c', 44.82, 20.40, 'Novi Beograd')]
+    expect(buildMapEntries(pins, 11)).toHaveLength(2)
+  })
+
+  it('never loses a listing when merging', async () => {
+    const { mergeOverlappingClusters, clusterByCity } = await import('@/lib/search/map.clustering')
+    const pins = Array.from({ length: 30 }, (_, i) => pin(String(i), 44.8 + i * 0.001, 20.4, `M${i % 7}`))
+    const merged = mergeOverlappingClusters(clusterByCity(pins), 6)
+    const total = merged.reduce((sum, e) => sum + (e.kind === 'cluster' ? e.count : 1), 0)
+    expect(total).toBe(30)
   })
 })

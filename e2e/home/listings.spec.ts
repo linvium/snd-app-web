@@ -64,5 +64,21 @@ test.describe('homepage listings', () => {
     const latestBox = await latest.boundingBox()
     expect(heroBox && latestBox).toBeTruthy()
     expect(latestBox!.y).toBeGreaterThan(heroBox!.y + heroBox!.height - 1)
+
+    // "Prikaži sve" leads to the full list (the homepage only shows twenty).
+    const seeAll = page.getByTestId('home-listings-see-all')
+    await expect(seeAll).toHaveAttribute('href', '/search')
+    await seeAll.click()
+    await expect(page).toHaveURL(/\/search$/)
+  })
+
+  test('the logo stays visible on the dark hero', async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 800 })
+    await page.goto('/')
+    if ((await page.getByTestId('home-hero').count()) === 0) {
+      test.skip(true, 'Landing homepage does not render the app homepage')
+    }
+    const logo = page.getByRole('link', { name: 'SND početna' }).locator('img')
+    await expect(logo).toHaveClass(/invert/)
   })
 })

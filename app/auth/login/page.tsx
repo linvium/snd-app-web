@@ -3,6 +3,7 @@
 import { Suspense, useState } from 'react'
 import Link from 'next/link'
 import { useRouter, useSearchParams } from 'next/navigation'
+import { registerHrefWithNext, safeNextPath } from '@/lib/auth/auth.redirect'
 import { Button } from '@/components/ui/button'
 import { TextField } from '@/components/ui/text-field'
 import { AuthMethodTabs, type AuthMethod } from '@/components/auth/AuthMethodTabs'
@@ -15,8 +16,11 @@ import { DEFAULT_PHONE_COUNTRY_CODE, normalizePhone } from '@/lib/profiles'
 function LoginForm() {
   const router = useRouter()
   const searchParams = useSearchParams()
-  const next = searchParams.get('next') || '/'
+  const next = safeNextPath(searchParams.get('next'))
   const signIn = useSignIn()
+  // Stay busy after success too: the redirect that follows can take a moment,
+  // and the button must not look idle (or be clicked again) in between.
+  const isBusy = signIn.isPending || signIn.isSuccess
 
   const [method, setMethod] = useState<AuthMethod>('email')
   const [email, setEmail] = useState('')
@@ -35,6 +39,7 @@ function LoginForm() {
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault()
+    if (isBusy) return
     setShowErrors(true)
 
     const nextIdentifierError = method === 'phone' ? validatePhone(phone, countryCode) : validateEmail(email)
@@ -72,7 +77,7 @@ function LoginForm() {
       </h1>
 
       <form onSubmit={handleSubmit} className="flex flex-col gap-5">
-        <AuthMethodTabs value={method} onChange={handleMethodChange} disabled={signIn.isPending} />
+        <AuthMethodTabs value={method} onChange={handleMethodChange} disabled={isBusy} />
 
         {method === 'phone' ? (
           <PhoneField
@@ -84,12 +89,15 @@ function LoginForm() {
             }}
             autoFocus
             error={identifierError}
-            disabled={signIn.isPending}
+            disabled={isBusy}
             onChange={(next) => {
               setPhone(next)
               if (showErrors || identifierError) setIdentifierError(validatePhone(next, countryCode))
             }}
-            onBlur={() => setIdentifierError(validatePhone(phone, countryCode))}
+            onBlur={() => {
+              // Leaving an empty field is not a mistake yet - submit says so.
+              if (phone.trim() || showErrors) setIdentifierError(validatePhone(phone, countryCode))
+            }}
           />
         ) : (
           <TextField
@@ -100,12 +108,14 @@ function LoginForm() {
             autoComplete="email"
             value={email}
             error={identifierError}
-            disabled={signIn.isPending}
+            disabled={isBusy}
             onChange={(e) => {
               setEmail(e.target.value)
               if (showErrors || identifierError) setIdentifierError(validateEmail(e.target.value))
             }}
-            onBlur={() => setIdentifierError(validateEmail(email))}
+            onBlur={() => {
+              if (email.trim() || showErrors) setIdentifierError(validateEmail(email))
+            }}
           />
         )}
 
@@ -116,14 +126,14 @@ function LoginForm() {
           value={password}
           error={passwordError}
           trailingLink={
-            method === 'email' ? (
-              <Link
-                href="/auth/forgot-password"
-                className="text-[13px] font-medium text-brand-600"
-              >
-                Zaboravljena lozinka?
-              </Link>
-            ) : undefined
+            // Phone accounts reset by SMS now, so the link is there on both
+            // tabs and opens the reset form on the same one.
+            <Link
+              href={method === 'phone' ? '/auth/forgot-password?method=phone' : '/auth/forgot-password'}
+              className="text-[13px] font-medium text-brand-600"
+            >
+              Zaboravljena lozinka?
+            </Link>
           }
           onChange={(e) => {
             setPassword(e.target.value)
@@ -131,7 +141,9 @@ function LoginForm() {
               setPasswordError(e.target.value ? '' : 'Unesi lozinku.')
             }
           }}
-          onBlur={() => setPasswordError(password ? '' : 'Unesi lozinku.')}
+          onBlur={() => {
+            if (showErrors) setPasswordError(password ? '' : 'Unesi lozinku.')
+          }}
         />
 
         {formErrorMessage ? (
@@ -140,14 +152,14 @@ function LoginForm() {
           </p>
         ) : null}
 
-        <Button type="submit" fullWidth loading={signIn.isPending}>
+        <Button type="submit" fullWidth loading={isBusy}>
           Prijavi se
         </Button>
       </form>
 
       <p className="mt-6 text-center text-sm text-muted-foreground">
         Nemaš nalog?{' '}
-        <Link href="/auth/register" className="font-semibold text-brand-600">
+        <Link href={registerHrefWithNext(next)} className="font-semibold text-brand-600">
           Registruj se
         </Link>
       </p>

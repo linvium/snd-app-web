@@ -46,6 +46,7 @@ describe('FOOTER_LEGAL_LINKS', () => {
     expect(FOOTER_LEGAL_LINKS.map((link) => link.href)).toEqual([
       '/legal/terms',
       '/legal/privacy',
+      '/legal/advertising-rules',
       '/support/cancellation-policy',
       '/legal',
     ])

@@ -113,8 +113,9 @@ export default function ProfileVerificationPage() {
               checked={consentChecked}
               onCheckedChange={(value) => setConsentChecked(value === true)}
               className="mt-0.5"
+              aria-labelledby="kyc-consent-label"
             />
-            <span>
+            <span id="kyc-consent-label">
               Slažem se sa obradom mojih ličnih i biometrijskih podataka u svrhu verifikacije
               identiteta.
             </span>

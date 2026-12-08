@@ -176,7 +176,9 @@ export function savingsForPackage(dailyRsd: number, packageRsd: number, days: 3 
   if (packageRsd >= full) return null
   return {
     perDayRsd: Math.round(packageRsd / days),
-    percent: Math.floor(((full - packageRsd) / full) * 100),
+    // Same rounding as the listing page badge (buildPriceTiers), so the owner
+    // sees the percentage renters will see.
+    percent: Math.round(((full - packageRsd) / full) * 100),
   }
 }
 
@@ -238,4 +240,27 @@ export function publishFieldErrors(values: ListingFormValues): Record<string, st
   if (fields.locations) mapped.locations = fields.locations
   if (fields.itemValue) mapped.item_value_minor = fields.itemValue
   return mapped
+}
+
+/**
+ * Package prices the database would refuse (listings_price_3_check,
+ * listings_price_7_check, listings_price_7_vs_3_check), given the values the
+ * row will hold after a save. Used by the draft autosave: one half-typed
+ * package price used to fail the whole PATCH with a 500, so nothing else on
+ * the form was saved either.
+ */
+export function invalidPackagePrices(values: {
+  price1: number | null
+  price3: number | null
+  price7: number | null
+}): Array<'price_3_days_minor' | 'price_7_days_minor'> {
+  const invalid: Array<'price_3_days_minor' | 'price_7_days_minor'> = []
+  const { price1, price3, price7 } = values
+  if (price1 != null && price3 != null && price3 >= price1 * 3) invalid.push('price_3_days_minor')
+  if (price7 != null) {
+    const over7 = price1 != null && price7 >= price1 * 7
+    const over3 = price3 != null && !invalid.includes('price_3_days_minor') && price7 >= price3 * 3
+    if (over7 || over3) invalid.push('price_7_days_minor')
+  }
+  return invalid
 }

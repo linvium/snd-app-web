@@ -69,6 +69,11 @@ export interface ConversationBookingSummary {
   rated_at: string | null
   /** Whether the signed-in viewer has already written their review. */
   viewer_has_reviewed: boolean
+  /** Both sides have reviewed, so the reviews are public. Optional for older payloads. */
+  reviews_published?: boolean
+  /** Dates the owner proposed instead; set until the renter answers. */
+  proposed_start_date?: string | null
+  proposed_end_date?: string | null
 }
 
 export type ConversationRole = 'owner' | 'renter'

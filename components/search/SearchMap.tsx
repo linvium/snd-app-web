@@ -17,6 +17,7 @@ import {
   type MapEntry,
 } from '@/lib/search/map.clustering'
 import { boundsCenter, boundsToRadiusKm, formatPriceMinor, type Coordinates } from '@/lib/search'
+import { escapeHtml } from '@/lib/security/escape'
 import { MAX_MAP_PINS, type MapPin } from '@/types/search'
 
 interface SearchMapProps {
@@ -98,7 +99,6 @@ export default function SearchMap({
     L.tileLayer(SEARCH_MAP_TILE_URL, {
       maxZoom: MAP_MAX_ZOOM,
       attribution: SEARCH_MAP_TILE_ATTRIBUTION,
-      subdomains: 'abcd',
     }).addTo(map)
 
     layerRef.current = L.layerGroup().addTo(map)
@@ -127,6 +127,10 @@ export default function SearchMap({
       map.remove()
       mapRef.current = null
       layerRef.current = null
+      // A remounted map (phone overlay reopened, React dev double-mount) must
+      // frame the pins again, or it opens on the default centre with every pin
+      // off screen.
+      didFitRef.current = false
     }
     // Deliberately mounts once — later centre changes are handled below.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -156,6 +160,9 @@ export default function SearchMap({
     didFitRef.current = false
     map.setView([center.lat, center.lng], map.getZoom())
     setHasMoved(false)
+    // Keyed on the coordinates, not the object: a new object with the same
+    // centre (every re-render of the parent) must not re-frame the map.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [center?.lat, center?.lng])
 
   const entries = useMemo<MapEntry[]>(() => {
@@ -194,7 +201,7 @@ export default function SearchMap({
             className: 'snd-marker',
             iconSize: [size, size],
             iconAnchor: [size / 2, size / 2],
-            html: `<button type="button" aria-label="${entry.label ? `${entry.label}, ` : ''}${entry.count} predmeta" style="width:${size}px;height:${size}px" class="grid cursor-pointer place-items-center rounded-full border-2 border-white bg-brand-500 text-xs font-bold text-white shadow-md">${entry.count}</button>`,
+            html: `<button type="button" aria-label="${entry.label ? `${escapeHtml(entry.label)}, ` : ''}${entry.count} predmeta" style="width:${size}px;height:${size}px" class="grid cursor-pointer place-items-center rounded-full border-2 border-white bg-brand-500 text-xs font-bold text-white shadow-md">${entry.count}</button>`,
           }),
           keyboard: true,
         })
@@ -218,7 +225,8 @@ export default function SearchMap({
         })
 
         if (entry.label) {
-          marker.bindTooltip(`${entry.label} · ${entry.count}`, { direction: 'top' })
+          // A string tooltip is set as innerHTML; the label is a user-entered city.
+          marker.bindTooltip(`${escapeHtml(entry.label)} · ${entry.count}`, { direction: 'top' })
         }
 
         marker.addTo(layer)
@@ -234,14 +242,14 @@ export default function SearchMap({
           className: 'snd-marker',
           iconSize: [80, 28],
           iconAnchor: [40, 28],
-          html: `<button type="button" aria-label="${pin.title}, ${formatPriceMinor(pin.price_1_day_minor)} po danu" class="${[
+          html: `<button type="button" aria-label="${escapeHtml(pin.title)}, ${escapeHtml(formatPriceMinor(pin.price_1_day_minor))} po danu" class="${[
             'cursor-pointer whitespace-nowrap rounded-full border px-2.5 py-1 text-xs font-semibold shadow-sm transition-transform',
             isActive
               ? 'scale-115 border-brand-600 bg-brand-500 text-white'
               : isVisited
                 ? 'border-zinc-300 bg-zinc-100 text-zinc-500'
                 : 'border-border bg-white text-zinc-800',
-          ].join(' ')}">${formatPriceMinor(pin.price_1_day_minor)}</button>`,
+          ].join(' ')}">${escapeHtml(formatPriceMinor(pin.price_1_day_minor))}</button>`,
         }),
         keyboard: true,
         riseOnHover: true,

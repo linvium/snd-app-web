@@ -48,6 +48,13 @@ describe('toListingCardItem', () => {
     expect(item.is_favorite).toBe(false)
   })
 
+  it("keeps the owner's own listing rating instead of showing 'Nema ocena'", () => {
+    expect(toListingCardItem(ownedListing).rating_count).toBe(0)
+    const rated = toListingCardItem({ ...ownedListing, rating_avg: 4, rating_count: 1 })
+    expect(rated.rating_avg).toBe(4)
+    expect(rated.rating_count).toBe(1)
+  })
+
   it('maps an owned summary onto the same card shape', () => {
     const item = toListingCardItem(ownedListing)
     expect(item.is_own).toBe(true)

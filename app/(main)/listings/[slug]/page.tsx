@@ -17,6 +17,7 @@ import { findListingConversationId } from '@/lib/messages/messages.server'
 import { loadReviews, loadReviewSummary } from '@/lib/reviews/reviews.server'
 import { createClient } from '@/lib/supabase/server'
 import { REVIEW_PAGE_SIZE } from '@/types/listing-detail'
+import { jsonForScriptTag } from '@/lib/security/escape'
 
 interface PageProps {
   params: Promise<{ slug: string }>
@@ -56,7 +57,15 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
       url: canonical,
       siteName: 'SND',
       locale: 'sr_RS',
-      ...(cover ? { images: [{ url: cover.large_url, width: 1200, height: 630 }] } : {}),
+      ...(cover ? { images: [{ url: cover.large_url, alt: listing.title }] } : {}),
+    },
+    // Without its own block the page would inherit the site-wide card, whose
+    // title is the homepage's, and a shared listing link would not show it.
+    twitter: {
+      card: cover ? 'summary_large_image' : 'summary',
+      title: listing.title,
+      description,
+      ...(cover ? { images: [cover.large_url] } : {}),
     },
   }
 }
@@ -128,10 +137,10 @@ export default async function ListingDetailPage({ params, searchParams }: PagePr
     <>
       <script
         type="application/ld+json"
-        // Structured data for the Product/Offer block (doc 04 §15). The content
-        // is built from our own columns, not from anything a user can inject
-        // as markup.
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(listingJsonLd(listing)) }}
+        // Structured data for the Product/Offer block (doc 04 §15). Title and
+        // description are user text, so "<" is escaped - plain JSON.stringify
+        // let a title like "</script><script>…" break out of this tag.
+        dangerouslySetInnerHTML={{ __html: jsonForScriptTag(listingJsonLd(listing)) }}
       />
 
       <Suspense>

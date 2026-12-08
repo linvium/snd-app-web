@@ -29,7 +29,7 @@ export const metadata: Metadata = {
     description: siteDescription,
     url: '/',
     siteName: 'SND',
-    locale: 'sr_Latn_RS',
+    locale: 'sr_RS',
     type: 'website',
     images: [
       {

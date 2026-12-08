@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/button'
 import { TextField } from '@/components/ui/text-field'
 import { AddressSearchField } from '@/components/location/AddressSearchField'
 import { useAddLocation, useCurrentUser, useUpdateProfile } from '@/hooks/user'
+import { takeAuthNext } from '@/lib/auth/auth.redirect'
 import { SETTINGS_VERIFICATION } from '@/lib/profiles'
 import { cn } from '@/lib/utils'
 
@@ -254,7 +255,7 @@ export default function WelcomeOnboardingPage() {
           <p className="mb-7 text-[15px] leading-normal text-muted-foreground">
             Sve je spremno. Pogledaj svoj profil i počni da koristiš SND.
           </p>
-          <Button type="button" fullWidth size="lg" onClick={() => router.push('/profile')}>
+          <Button type="button" fullWidth size="lg" onClick={() => router.push(takeAuthNext('/profile'))}>
             Počni
           </Button>
         </div>

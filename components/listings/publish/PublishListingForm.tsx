@@ -581,7 +581,11 @@ export function PublishListingForm({
                   price3={price3}
                   price7={price7}
                   errors={{
-                    price1: livePriceErrors.price1 ?? (submitted ? fields.price1 : undefined),
+                    // An empty field is only an error once the user tries to
+                    // publish; a fresh form opened with it already red.
+                    price1:
+                      (price1.trim() ? livePriceErrors.price1 : undefined) ??
+                      (submitted ? (livePriceErrors.price1 ?? fields.price1) : undefined),
                     price3: livePriceErrors.price3,
                     price7: livePriceErrors.price7,
                   }}

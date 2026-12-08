@@ -13,7 +13,7 @@ and do not need setting.
 | `STRIPE_WEBHOOK_SECRET` | `stripe-webhook` | Every delivery is rejected 400, so orders are paid and never delivered. Set this before taking a single live payment. |
 | `PAYMENT_PROVIDER` | all three | Defaults to `stripe`. Only affects orders created from now on - an existing order or plan settles, renews and cancels through the provider it was created with. |
 | `RESEND_API_KEY` | `send-email` | Mail stays queued in `email_messages` with `last_error = 'RESEND_API_KEY is not set'`. Nothing is lost, nothing is delivered. |
-| `EMAIL_FROM` | `send-email` | Falls back to `Stvar na dan <noreply@stvarnadan.rs>`. Must be a domain verified with Resend. |
+| `EMAIL_FROM` | `send-email` | Falls back to `Stvar na Dan <noreply@stvarnadan.rs>`. Must be a domain verified with Resend. |
 | `APP_URL` | `send-email`, `payment-checkout` | Falls back to `https://stvarnadan.rs`. Every `{{thread_url}}` and `{{billing_url}}` in a mail and both Stripe return URLs are built from it, so a staging project must set its own or its owners land on production. |
 | `PSP_WEBHOOK_SECRET` | `payment-confirm` | The generic webhook path is closed. Only needed for a PSP that has no adapter yet; send it in `x-psp-signature`. |
 | `SEND_SMS_HOOK_SECRET` | `send-sms` | Every call is rejected 401 "invalid signature", so no phone OTP can ever be delivered. This is the signing secret Supabase shows when you point Auth's Send SMS Hook at this function - not an Infobip value. |
