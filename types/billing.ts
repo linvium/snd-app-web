@@ -11,7 +11,12 @@ export type BillingOrderKind = 'subscription' | 'credits'
 
 export type BillingOrderStatus = 'pending' | 'paid' | 'failed' | 'expired' | 'cancelled'
 
-export type CreditTransactionReason = 'purchase' | 'listing_unlock' | 'grant' | 'adjustment'
+export type CreditTransactionReason =
+  | 'purchase'
+  | 'listing_unlock'
+  | 'kyc_verification'
+  | 'grant'
+  | 'adjustment'
 
 export interface CreditPack {
   key: string
