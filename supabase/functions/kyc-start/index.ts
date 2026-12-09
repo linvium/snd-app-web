@@ -51,6 +51,17 @@ Deno.serve(async (req) => {
       return jsonResponse({ alreadyVerified: true }, 200, corsHeaders)
     }
 
+    // Verification costs one credit, charged by the database only when Didit
+    // approves. Starting needs the credit on the balance, so an approval never
+    // finds an empty account in the ordinary case.
+    const { data: balance, error: balanceError } = await admin.rpc('snd_listing_credit_balance', {
+      p_user_id: user.id,
+    })
+    if (balanceError) throw balanceError
+    if (typeof balance !== 'number' || balance < 1) {
+      return jsonResponse({ error: 'KYC_CREDIT_REQUIRED' }, 402, corsHeaders)
+    }
+
     const session = await createSession({
       workflow_id: workflowId,
       vendor_data: user.id,

@@ -1,5 +1,6 @@
 import type { SessionStatus } from '@/types/didit'
 import type { KycDbStatus } from '@/types/kyc'
+import { formatCreditCount } from '@/lib/billing/billing.helpers'
 
 const USER_ID_RE =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
@@ -67,3 +68,30 @@ export function kycStatusLabel(status: KycDbStatus): string {
       return 'Nije započeto'
   }
 }
+
+/**
+ * Verifying a profile costs one credit, charged only when Didit approves
+ * (database trigger `snd_charge_kyc_verification`). Starting needs a credit on
+ * the balance; a declined or abandoned attempt costs nothing.
+ */
+export const KYC_CREDIT_COST = 1
+
+export const KYC_CREDIT_REQUIRED_MESSAGE =
+  'Za verifikaciju profila ti je potreban 1 kredit. Kupi kredite pa pokreni verifikaciju.'
+
+export type KycCreditState = { canStart: boolean; text: string }
+
+/** What the verification page says about the credit, given the current balance. */
+export function kycCreditState(balance: number | null | undefined): KycCreditState {
+  if (balance == null) {
+    return { canStart: false, text: 'Verifikacija košta 1 kredit.' }
+  }
+  if (balance < KYC_CREDIT_COST) {
+    return { canStart: false, text: 'Verifikacija košta 1 kredit, a trenutno nemaš kredite.' }
+  }
+  return {
+    canStart: true,
+    text: `Verifikacija košta 1 kredit i naplaćuje se tek kada je identitet potvrđen. Stanje: ${formatCreditCount(balance)}.`,
+  }
+}
+

@@ -135,6 +135,8 @@ export function creditTransactionLabel(
       return 'Kupljeni krediti'
     case 'listing_unlock':
       return transaction.listing_title ? `Objava: ${transaction.listing_title}` : 'Objava oglasa'
+    case 'kyc_verification':
+      return 'Verifikacija profila'
     case 'grant':
       return 'Dodeljeni krediti'
     default:

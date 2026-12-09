@@ -1,5 +1,6 @@
 import { createClient } from '@/lib/supabase/client'
 import type { KycDbStatus, KycVerificationRecord, StartKycResult } from '@/types/kyc'
+import { KYC_CREDIT_REQUIRED_MESSAGE } from './kyc.helpers'
 
 /** Verification is switched off on our side (e.g. no provider credit): retrying won't help. */
 export const KYC_UNAVAILABLE_MESSAGE =
@@ -58,6 +59,9 @@ export const kycService = {
       const status = (error as { context?: Response }).context?.status
       if (status === 401) {
         throw new Error('Nije prijavljen')
+      }
+      if (status === 402) {
+        throw new Error(KYC_CREDIT_REQUIRED_MESSAGE)
       }
       if (status === 503) {
         throw new Error(KYC_UNAVAILABLE_MESSAGE)
