@@ -1,3 +1,4 @@
+import type { AuthChangeEvent, Session } from '@supabase/supabase-js'
 import { clearBrowserAuthCookies, isDeadSessionError } from '@/lib/supabase/auth-cookies'
 import { createClient } from '@/lib/supabase/client'
 import type {
@@ -156,7 +157,7 @@ export const authService = {
     return data.session
   },
 
-  onAuthStateChange: (callback: Parameters<ReturnType<typeof getClient>['auth']['onAuthStateChange']>[0]) => {
+  onAuthStateChange: (callback: (event: AuthChangeEvent, session: Session | null) => void) => {
     const supabase = getClient()
     return supabase.auth.onAuthStateChange(callback)
   },
