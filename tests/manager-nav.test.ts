@@ -14,14 +14,14 @@ import {
 describe('billing section', () => {
   it('sits in the rail as its own entry under /profile/billing', () => {
     const billing = MANAGER_NAV.find((item) => item.key === 'billing')
-    expect(billing).toEqual({ key: 'billing', href: MANAGER_BILLING, label: 'Pretplata' })
+    expect(billing).toEqual({ key: 'billing', href: MANAGER_BILLING, label: 'Krediti' })
     expect(MANAGER_BILLING).toBe('/profile/billing')
     expect(isManagerPath(MANAGER_BILLING)).toBe(true)
     expect(managerNavItemIsActive('/profile/billing', MANAGER_BILLING)).toBe(true)
   })
 
   it('names the page on the mobile back header', () => {
-    expect(managerSubpageTitle('/profile/billing')).toBe('Pretplata i krediti')
+    expect(managerSubpageTitle('/profile/billing')).toBe('Krediti')
     expect(managerBackHref('/profile/billing')).toBe('/profile')
   })
 })

@@ -75,7 +75,11 @@ export type BookingResponseAction =
   | 'propose'
   | 'mark_picked_up'
   | 'mark_returned'
+  /** The renter's answer to the owner's proposed dates. */
+  | 'accept_proposal'
+  | 'decline_proposal'
 
+export const PROPOSAL_ACTIONS = ['accept_proposal', 'decline_proposal'] as const
 export const REQUEST_RESPONSE_ACTIONS = ['accept', 'decline', 'propose'] as const
 export const STAGE_ACTIONS = ['mark_picked_up', 'mark_returned'] as const
 
@@ -84,6 +88,8 @@ export interface RespondToBookingInput {
   action: BookingResponseAction
   startDate?: string | null
   endDate?: string | null
+  /** Optional note to the renter when declining; sent as the owner's message. */
+  reason?: string | null
 }
 
 export interface RespondToBookingResponse {
@@ -106,3 +112,30 @@ export interface SubmitBookingReviewResponse {
   published: boolean
   conversationId: string | null
 }
+
+/** One row of "Moji najmovi": a booking seen from the renter's side. */
+export interface RenterRental {
+  id: string
+  reference: string
+  status: BookingStatus
+  start_date: string | null
+  end_date: string | null
+  days_count: number | null
+  rental_price_minor: number
+  requested_at: string
+  listing: {
+    id: string
+    slug: string | null
+    title: string
+    thumbnail_url: string | null
+    /** False once the owner unpublished or deleted it - no link, no "again". */
+    is_available: boolean
+  }
+  owner: { id: string; display_name: string }
+  conversation_id: string | null
+  /** The renter's own review exists / both reviews are public. */
+  viewer_has_reviewed?: boolean
+  reviews_published?: boolean
+}
+
+export type RentalGroup = 'active' | 'upcoming' | 'past' | 'cancelled'

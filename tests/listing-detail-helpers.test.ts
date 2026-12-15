@@ -68,14 +68,16 @@ describe('buildPriceTiers', () => {
     expect(tiers.map((tier) => tier.days)).toEqual([1, 7])
   })
 
-  it('rounds the per-day figure down, never up', () => {
-    // 2.100 / 3 is exact; 2.101 / 3 must not advertise a rate below the truth.
-    const [, threeDays] = buildPriceTiers({
+  it('rounds the per-day figure up so it never advertises a rate below the truth', () => {
+    // 2.101 / 3 = 700,333... -> 700,34; 4.160 / 7 = 594,2857... -> 594,29.
+    const [, threeDays, sevenDays] = buildPriceTiers({
       price_1_day_minor: 80000,
       price_3_days_minor: 210100,
-      price_7_days_minor: null,
+      price_7_days_minor: 416000,
     })
-    expect(threeDays.per_day_minor).toBe(70033)
+    expect(threeDays.per_day_minor).toBe(70034)
+    expect(sevenDays.per_day_minor).toBe(59429)
+    expect(threeDays.per_day_minor * 3).toBeGreaterThanOrEqual(210100)
   })
 
   it('marks the saving against the same days bought singly', () => {

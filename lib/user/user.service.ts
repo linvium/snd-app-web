@@ -1,6 +1,8 @@
 import { ApiError } from '@/lib/search/search.service'
+import { clearBrowserAuthCookies } from '@/lib/supabase/auth-cookies'
 import { createClient } from '@/lib/supabase/client'
 import type { ApiErrorBody } from '@/types/search'
+import type { AccountDeletionPreview } from '@/lib/profiles/account-deletion'
 import type { SndUser, UpdateProfileInput } from '@/types'
 
 async function parseJson<T>(response: Response): Promise<T> {
@@ -73,6 +75,23 @@ export const userService = {
     })
     const payload = await parseJson<{ data: { avatar_url: string } }>(response)
     return payload.data
+  },
+
+  getDeletionPreview: async (): Promise<AccountDeletionPreview> => {
+    const response = await fetch('/api/v1/profile/account', { headers: { Accept: 'application/json' } })
+    const payload = await parseJson<{ data: AccountDeletionPreview }>(response)
+    return payload.data
+  },
+
+  deleteAccount: async (): Promise<void> => {
+    const response = await fetch('/api/v1/profile/account', {
+      method: 'DELETE',
+      headers: { Accept: 'application/json' },
+    })
+    await parseJson<unknown>(response)
+    // The server already revoked every session; clear what this tab holds.
+    await getClient().auth.signOut({ scope: 'local' }).catch(() => undefined)
+    clearBrowserAuthCookies()
   },
 
   getPublicProfile: async (userId: string) => {

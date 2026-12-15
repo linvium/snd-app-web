@@ -68,7 +68,8 @@ export function AddressSearchField({
         <PopoverContent
           align="start"
           onOpenAutoFocus={(event) => event.preventDefault()}
-          className="z-[60] w-[var(--radix-popover-anchor-width)] min-w-72 p-1"
+          collisionPadding={16}
+          className="z-[60] w-[var(--radix-popover-trigger-width)] max-w-[var(--radix-popover-content-available-width)] p-1"
         >
           {waitingForSearch && results.length === 0 ? (
             <p
@@ -91,11 +92,22 @@ export function AddressSearchField({
                   <button
                     type="button"
                     data-testid="geocode-result"
-                    className="w-full rounded-md px-3 py-2 text-left text-sm hover:bg-muted"
+                    className="flex w-full flex-col rounded-md px-3 py-2 text-left hover:bg-muted"
+                    title={hit.label}
                     onMouseDown={(event) => event.preventDefault()}
                     onClick={() => onPick(hit)}
                   >
-                    {hit.label}
+                    {/* The geocoder's full label runs to a whole line of
+                        districts and regions; street and town are what
+                        people recognise. */}
+                    <span className="truncate text-sm text-foreground">
+                      {hit.street || hit.label}
+                    </span>
+                    {hit.street && hit.city ? (
+                      <span className="truncate text-[12.5px] text-muted-foreground">
+                        {[hit.city, hit.postal_code].filter(Boolean).join(' ')}
+                      </span>
+                    ) : null}
                   </button>
                 </li>
               ))}

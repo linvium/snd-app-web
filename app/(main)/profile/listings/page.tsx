@@ -5,6 +5,10 @@ import { MyListings } from '@/components/listings/MyListings'
 import { listOwnListings } from '@/lib/listings/listings.server'
 import { createClient } from '@/lib/supabase/server'
 
+export const metadata = {
+  title: 'Moji oglasi',
+}
+
 export default async function ProfileListingsPage({
   searchParams,
 }: {

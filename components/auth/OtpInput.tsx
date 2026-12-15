@@ -9,9 +9,10 @@ interface OtpInputProps {
   onChange: (value: string) => void
   error?: boolean
   disabled?: boolean
+  className?: string
 }
 
-export default function OtpInput({ value, onChange, error, disabled }: OtpInputProps) {
+export default function OtpInput({ value, onChange, error, disabled, className }: OtpInputProps) {
   const inputsRef = useRef<(HTMLInputElement | null)[]>([])
   const digits = Array.from({ length: 6 }, (_, i) => value[i] || '')
 
@@ -56,7 +57,7 @@ export default function OtpInput({ value, onChange, error, disabled }: OtpInputP
   }
 
   return (
-    <div className="flex justify-center gap-2" role="group" aria-label="Kod za verifikaciju">
+    <div className={cn('flex justify-center gap-2', className)} role="group" aria-label="Kod za verifikaciju">
       {digits.map((digit, index) => (
         <input
           key={index}

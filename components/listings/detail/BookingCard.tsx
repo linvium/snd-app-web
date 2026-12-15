@@ -32,6 +32,8 @@ export interface BookingCardProps {
   onDatesChange: (from: string | null, to: string | null) => void
   onStartRequest: () => void
   existingConversationId?: string | null
+  /** The thread exists but its booking is finished - a new request is allowed. */
+  canRequestAgain?: boolean
   contactActionsPending?: boolean
   initialQuote?: ListingQuote | null
   /**
@@ -57,6 +59,7 @@ export default function BookingCard({
   onDatesChange,
   onStartRequest,
   existingConversationId = null,
+  canRequestAgain = false,
   contactActionsPending = false,
   initialQuote = null,
   variant = 'sticky',
@@ -116,7 +119,7 @@ export default function BookingCard({
       router.push(`/auth/login?next=${encodeURIComponent(loginNext)}`)
       return
     }
-    if (existingConversationId) {
+    if (existingConversationId && !canRequestAgain) {
       router.push(requestThreadPath(existingConversationId))
       return
     }
@@ -225,6 +228,19 @@ export default function BookingCard({
               <Skeleton className="h-11 w-full rounded-md" />
               <Skeleton className="h-11 w-full rounded-md" />
             </div>
+          ) : existingConversationId && canRequestAgain ? (
+            <>
+              <Button
+                onClick={onStartRequest}
+                disabled={Boolean(hasDates && unavailable)}
+                data-testid={showTestIds ? 'request-again-button' : undefined}
+              >
+                Pošalji novi zahtev
+              </Button>
+              <Button variant="secondary" asChild>
+                <Link href={requestThreadPath(existingConversationId)}>Otvori razgovor</Link>
+              </Button>
+            </>
           ) : existingConversationId ? (
             <Button className="bg-brand-500 hover:bg-brand-600" asChild>
               <Link

@@ -24,6 +24,7 @@ export default function MobileBookingBar({
   onDatesChange,
   onStartRequest,
   existingConversationId,
+  canRequestAgain = false,
   contactActionsPending,
   initialQuote = null,
 }: {
@@ -33,6 +34,7 @@ export default function MobileBookingBar({
   onDatesChange: (from: string | null, to: string | null) => void
   onStartRequest: () => void
   existingConversationId?: string | null
+  canRequestAgain?: boolean
   contactActionsPending?: boolean
   initialQuote?: ListingQuote | null
 }) {
@@ -52,11 +54,11 @@ export default function MobileBookingBar({
             {formatPricePerDay(listing.price_1_day_minor)}
           </p>
           {dateLabel ? (
-            <p className="m-0 flex items-center gap-1.5 truncate text-[13px] text-muted-foreground">
+            <div className="m-0 flex items-center gap-1.5 truncate text-[13px] text-muted-foreground">
               <span className="truncate">{dateLabel}</span>
               {quote.data ? ` · ${formatPriceMinor(quote.data.rental_price_minor)}` : null}
               {panel === 'skeleton' ? <Skeleton className="h-3 w-14" /> : null}
-            </p>
+            </div>
           ) : (
             <p className="m-0 text-[13px] text-muted-foreground">Izaberi datume</p>
           )}
@@ -83,6 +85,7 @@ export default function MobileBookingBar({
               onStartRequest()
             }}
             existingConversationId={existingConversationId}
+            canRequestAgain={canRequestAgain}
             contactActionsPending={contactActionsPending}
             initialQuote={initialQuote}
             variant="plain"

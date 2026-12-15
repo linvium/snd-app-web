@@ -7,7 +7,7 @@ import type { ListingDetail } from '@/types/listing-detail'
 const META_DESCRIPTION_LENGTH = 155
 
 export function listingCanonicalUrl(slug: string, baseUrl?: string): string {
-  const base = (baseUrl ?? process.env.NEXT_PUBLIC_APP_URL ?? 'https://snd.rs').replace(/\/$/, '')
+  const base = (baseUrl ?? process.env.NEXT_PUBLIC_APP_URL ?? 'https://stvarnadan.rs').replace(/\/$/, '')
   return `${base}/listings/${slug}`
 }
 

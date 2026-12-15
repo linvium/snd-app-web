@@ -10,6 +10,7 @@ import {
 } from '@/lib/listings/listings.images'
 import { loadOwnedListing } from '@/lib/listings/listings.server'
 import { MAX_LISTING_IMAGES } from '@/types/listing'
+import { nextImageSortOrder } from '@/lib/listings/listings.images'
 
 const UUID_RE =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
@@ -97,7 +98,20 @@ export async function POST(
     data: { publicUrl: largeUrl },
   } = auth.supabase.storage.from(BUCKET).getPublicUrl(`${folder}/large.webp`)
 
-  const sortOrder = loaded.listing.images.length
+  // Read the position right before inserting (not from the listing loaded
+  // before the upload): uploads that overlapped all used to get the same
+  // count, so every photo landed on sort_order 0 and the cover was random.
+  const { data: lastImage } = await auth.supabase
+    .from('listing_images')
+    .select('sort_order')
+    .eq('listing_id', id)
+    .order('sort_order', { ascending: false })
+    .limit(1)
+    .maybeSingle()
+  const sortOrder = nextImageSortOrder(
+    (lastImage as { sort_order: number } | null)?.sort_order ?? null,
+    loaded.listing.images.length
+  )
 
   const { data: row, error } = await auth.supabase
     .from('listing_images')

@@ -3,7 +3,7 @@ import { Suspense } from 'react'
 import { BillingOverview } from '@/components/billing/BillingOverview'
 
 export const metadata = {
-  title: 'Pretplata i krediti',
+  title: 'Krediti',
 }
 
 export default function ProfileBillingPage() {

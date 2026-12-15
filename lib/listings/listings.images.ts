@@ -83,8 +83,8 @@ export async function processListingImage(buffer: Buffer): Promise<ProcessedList
     )
   }
 
-  let width = metadata?.width ?? 0
-  let height = metadata?.height ?? 0
+  const width = metadata?.width ?? 0
+  const height = metadata?.height ?? 0
   if (width <= 0 || height <= 0) {
     throw new ImageProcessingError(
       'VALIDATION_FAILED',
@@ -165,3 +165,8 @@ export function listingImageCreatedPayload(
 }
 
 export { MAX_LISTING_IMAGES }
+
+/** Next free position for a new photo: after the highest one, never a duplicate. */
+export function nextImageSortOrder(highest: number | null, count: number): number {
+  return highest === null ? count : Math.max(highest + 1, count)
+}

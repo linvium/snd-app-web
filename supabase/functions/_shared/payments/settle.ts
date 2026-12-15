@@ -5,8 +5,8 @@ import type { PaymentEvent } from './types.ts'
  * The one way a payment becomes something an owner bought.
  *
  * Every caller - the Stripe webhook, another PSP's webhook, the sandbox confirm
- * button - lands here, so the rules about double payment, replaced plans and
- * renewals are stated once, in the database.
+ * button - lands here, so the rule about double payment is stated once, in the
+ * database.
  */
 
 const ERROR_STATUS: Record<string, number> = {
@@ -46,16 +46,17 @@ async function callRpc(
   return { ok: true, status: 200, code: 'OK', data }
 }
 
-/** Delivers what an order bought: credits on the ledger, or a current plan. */
+/** Delivers what an order bought: credits on the ledger. */
 export async function settleOrder(
   admin: SupabaseClient,
-  event: Pick<PaymentEvent, 'token' | 'providerReference' | 'subscriptionId' | 'periodEnd'>
+  event: Pick<PaymentEvent, 'token' | 'providerReference'>
 ): Promise<SettleOutcome> {
   const outcome = await callRpc(admin, 'snd_settle_billing_order', {
     p_token: event.token,
     p_provider_reference: event.providerReference,
-    p_provider_subscription_id: event.subscriptionId,
-    p_period_end: event.periodEnd ? event.periodEnd.toISOString() : null,
+    // Plans are gone (8.12.2026); the RPC keeps these parameters for old orders.
+    p_provider_subscription_id: null,
+    p_period_end: null,
   })
 
   if (outcome.ok) await drainOutbox()
@@ -72,29 +73,6 @@ export function failOrder(
     p_token: token,
     p_reason: reason,
     p_provider_reference: providerReference,
-  })
-}
-
-/** A later period was paid: move the plan's end date forward. */
-export function renewSubscription(
-  admin: SupabaseClient,
-  event: Pick<PaymentEvent, 'subscriptionId' | 'periodEnd' | 'providerReference' | 'amountMinor'>
-): Promise<SettleOutcome> {
-  return callRpc(admin, 'snd_renew_subscription', {
-    p_provider_subscription_id: event.subscriptionId,
-    p_period_end: event.periodEnd ? event.periodEnd.toISOString() : null,
-    p_provider_reference: event.providerReference,
-    p_amount_minor: event.amountMinor,
-  })
-}
-
-/** The provider stopped the subscription: end the plan and pause what no longer fits. */
-export function endSubscription(
-  admin: SupabaseClient,
-  subscriptionId: string
-): Promise<SettleOutcome> {
-  return callRpc(admin, 'snd_end_subscription', {
-    p_provider_subscription_id: subscriptionId,
   })
 }
 

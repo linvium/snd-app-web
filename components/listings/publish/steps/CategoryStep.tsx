@@ -6,6 +6,7 @@ import { ChevronLeftIcon, ChevronDownIcon, Loader2Icon } from 'lucide-react'
 import { Input } from '@/components/ui/input'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { categoryPathLabel, isLeafCategory } from '@/lib/categories'
+import { categorySearchMatches, visibleCategorySuggestions } from '@/lib/categories/categories.suggest'
 import { cn } from '@/lib/utils'
 import type { SndCategoryCatalog } from '@/types/category'
 import { useCategorySuggest } from '@/hooks/categories'
@@ -47,14 +48,14 @@ export function CategoryStep({
   const currentParent = parentId ? categories.find((row) => row.id === parentId) : null
   const visible = (parentMap.get(parentId) ?? []).slice().sort((a, b) => a.sort_order - b.sort_order)
   const filtered = query.trim().length >= 2
-    ? categories.filter((row) => {
-        const hay = `${row.full_path} ${row.name}`.toLowerCase()
-        return hay.includes(query.trim().toLowerCase()) && isLeafCategory(categories, row.id)
-      })
+    ? categorySearchMatches(
+        query,
+        categories.filter((row) => isLeafCategory(categories, row.id))
+      )
     : visible
 
   const path = selected ? categoryPathLabel(selected) : null
-  const suggestions = (suggest.data ?? []).slice(0, 2)
+  const suggestions = visibleCategorySuggestions(suggest.data ?? [], categoryId)
 
   return (
     <div className="flex flex-col gap-3">
@@ -76,7 +77,7 @@ export function CategoryStep({
               'focus-visible:border-brand-500 focus-visible:ring-3 focus-visible:ring-brand-100',
               (locked || loading) && 'cursor-not-allowed opacity-70'
             )}
-            aria-invalid={error ? true : undefined}
+            aria-describedby={error ? 'category-error' : undefined}
             aria-busy={loading || undefined}
           >
             <span className="min-w-0">
@@ -154,7 +155,11 @@ export function CategoryStep({
         </PopoverContent>
       </Popover>
 
-      {error ? <p className="m-0 text-[13px] text-destructive">{error}</p> : null}
+      {error ? (
+        <p id="category-error" role="alert" className="m-0 text-[13px] text-destructive">
+          {error}
+        </p>
+      ) : null}
 
       {!locked && suggestions.length > 0 ? (
         <div data-testid="category-suggestion">

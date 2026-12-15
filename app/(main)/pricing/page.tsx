@@ -1,17 +1,17 @@
 import type { Metadata } from 'next'
 
-import { PricingPlans } from '@/components/billing/PricingPlans'
+import { CreditPacks } from '@/components/billing/CreditPacks'
 import { PRICING_PATH } from '@/lib/billing/billing.helpers'
 import { loadBillingCatalog } from '@/lib/billing/billing.server'
 import { createPublicClient } from '@/lib/supabase/public'
 
 const DESCRIPTION =
-  'Iznajmljivanje na SND-u je besplatno. Plaća se samo objavljivanje oglasa - mesečnom pretplatom ili kreditima.'
+  'Iznajmljivanje na SND-u je besplatno. Plaća se samo objavljivanje oglasa, kreditima: jedan kredit je jedan oglas.'
 
 export const revalidate = 300
 
 export const metadata: Metadata = {
-  title: 'Pretplata i krediti | SND',
+  title: 'Cenovnik | SND',
   description: DESCRIPTION,
   alternates: { canonical: PRICING_PATH },
 }
@@ -33,7 +33,7 @@ export default async function PricingPage() {
           Cenovnik
         </p>
         <h1 className="mt-2 mb-0 text-[28px] leading-tight font-semibold tracking-[-0.02em] text-foreground md:text-[34px]">
-          Pretplata i krediti
+          Krediti za oglase
         </h1>
         <p className="mt-3 mb-0 text-base leading-relaxed text-muted-foreground">
           {DESCRIPTION} Zakupci ne plaćaju ništa platformi, a cenu najma dogovaraju direktno sa
@@ -41,7 +41,7 @@ export default async function PricingPage() {
         </p>
       </header>
 
-      <PricingPlans plans={catalog.plans} packs={catalog.packs} loginNext={PRICING_PATH} />
+      <CreditPacks packs={catalog.packs} loginNext={PRICING_PATH} />
     </div>
   )
 }

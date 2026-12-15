@@ -382,14 +382,17 @@ export default function HeaderSearchBar({
           <div
             ref={datesSegRef}
             data-testid="search-segment-dates"
-            className={cn(columnClass('dates'), 'basis-5 items-center')}
+            // The submit button lives in this column, so it needs a bigger
+            // share than the other two or the date label truncates to
+            // "Dodaj dat…" (and vanishes once the button expands to "Pretraži").
+            className={cn(columnClass('dates'), 'flex-[1.4_1_0%] items-center')}
             onMouseEnter={() => setHovered('dates')}
           >
             <button
               type="button"
               aria-expanded={open === 'dates'}
               onClick={() => goToSegment('dates')}
-              className={cn(SEARCH_FIELD, 'flex-1 border-none bg-transparent pl-8 pr-3')}
+              className={cn(SEARCH_FIELD, 'min-w-0 flex-1 border-none bg-transparent pr-2 pl-6')}
             >
               <span className={SEGMENT_LABEL}>Datumi</span>
               <span
@@ -408,18 +411,12 @@ export default function HeaderSearchBar({
               aria-label="Pretraži"
               className={cn(
                 'relative z-30 my-2 mr-2 flex shrink-0 cursor-pointer items-center justify-center rounded-full border-none bg-brand-500 text-white transition-all duration-300 ease-in-out hover:bg-brand-600',
-                searchSubmitButtonLayoutClass(Boolean(open))
+                // Stays a round icon: expanding to "Pretraži" while a panel was
+                // open ate the date column and covered the chosen dates.
+                searchSubmitButtonLayoutClass(false)
               )}
             >
               <SearchIcon className="size-5 shrink-0" aria-hidden />
-              <span
-                className={cn(
-                  'overflow-hidden text-sm font-semibold whitespace-nowrap transition-[max-width,opacity] duration-200 ease-out',
-                  open ? 'max-w-[88px] opacity-100' : 'w-0 max-w-0 opacity-0'
-                )}
-              >
-                Pretraži
-              </span>
             </button>
           </div>
             </>

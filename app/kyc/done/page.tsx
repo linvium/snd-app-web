@@ -7,6 +7,10 @@ import type { SessionStatus } from '@/types/didit'
 import type { KycDbStatus, KycVerificationRecord } from '@/types/kyc'
 import { KycDoneFollowUp } from './KycDoneFollowUp'
 
+export const metadata = {
+  title: 'Verifikacija | SND',
+}
+
 export const dynamic = 'force-dynamic'
 
 interface DoneSearchParams {

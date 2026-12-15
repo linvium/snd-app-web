@@ -1,12 +1,15 @@
 'use client'
 
 import { useState } from 'react'
+import Link from 'next/link'
 import { CircleCheckBigIcon, ShieldCheckIcon } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { PageLoading } from '@/components/ui/page-loading'
 import { Checkbox } from '@/components/ui/checkbox'
+import { useBillingSummary } from '@/hooks/billing'
 import { useKycVerification, useStartKyc } from '@/hooks/kyc'
-import { kycStatusLabel } from '@/lib/kyc/kyc.helpers'
+import { BILLING_PATH } from '@/lib/billing'
+import { kycCreditState, kycStatusLabel } from '@/lib/kyc/kyc.helpers'
 import { cn } from '@/lib/utils'
 import type { KycDbStatus } from '@/types/kyc'
 
@@ -23,11 +26,13 @@ function canStart(status: KycDbStatus | undefined): boolean {
 export default function ProfileVerificationPage() {
   const { data: kyc, isLoading } = useKycVerification()
   const startKyc = useStartKyc()
+  const billing = useBillingSummary()
   const [consentChecked, setConsentChecked] = useState(false)
   const [formError, setFormError] = useState('')
 
   const status = kyc?.status
   const verified = status === 'verified'
+  const credit = kycCreditState(billing.data?.credit_balance)
 
   const handleStart = async () => {
     setFormError('')
@@ -113,12 +118,34 @@ export default function ProfileVerificationPage() {
               checked={consentChecked}
               onCheckedChange={(value) => setConsentChecked(value === true)}
               className="mt-0.5"
+              aria-labelledby="kyc-consent-label"
             />
-            <span>
+            <span id="kyc-consent-label">
               Slažem se sa obradom mojih ličnih i biometrijskih podataka u svrhu verifikacije
               identiteta.
             </span>
           </label>
+
+          <div
+            data-testid="kyc-credit-note"
+            data-can-start={credit.canStart ? 'true' : 'false'}
+            className={cn(
+              'mb-4 rounded-lg px-3 py-2.5 text-[13px] leading-5',
+              credit.canStart || billing.isLoading
+                ? 'bg-muted text-muted-foreground'
+                : 'bg-warning-soft text-amber-900'
+            )}
+          >
+            <p className="m-0">{credit.text}</p>
+            {!credit.canStart && !billing.isLoading ? (
+              <Link
+                href={`${BILLING_PATH}#credits`}
+                className="mt-1 inline-block font-semibold text-amber-900 underline"
+              >
+                Kupi kredite
+              </Link>
+            ) : null}
+          </div>
 
           {formError ? (
             <p className="mb-4 text-sm text-destructive" role="alert">
@@ -131,7 +158,7 @@ export default function ProfileVerificationPage() {
             fullWidth
             size="lg"
             loading={startKyc.isPending}
-            disabled={!consentChecked || startKyc.isPending || !canStart(status)}
+            disabled={!consentChecked || startKyc.isPending || !canStart(status) || !credit.canStart}
             onClick={handleStart}
           >
             Pokreni verifikaciju

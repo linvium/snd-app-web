@@ -70,6 +70,9 @@ export interface OwnedListingSummary {
   price_1_day_minor: number
   status: ListingStatus
   city: string | null
+  /** Optional so older callers and fixtures without ratings still type-check. */
+  rating_avg?: number | null
+  rating_count?: number
 }
 
 export interface SaveListingInput {
@@ -115,5 +118,4 @@ export type StepKey =
   | 'category'
   | 'price'
   | 'locations'
-  | 'cancellation'
   | 'value'

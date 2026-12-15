@@ -68,7 +68,8 @@ export function ProfileSummaryCard({
       </div>
 
       <div className="px-4 pb-4">
-        <VerificationBox status={identity.kyc_status} />
+        {/* Below lg the dashboard shows the same box at the top of the page. */}
+        <VerificationBox status={identity.kyc_status} className="hidden lg:flex" />
       </div>
 
       {completeness.percentage < 100 ? (

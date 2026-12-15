@@ -6,7 +6,6 @@ import { useCallback, useState } from 'react'
 import { ContactOwnerDialog } from '@/components/listings/ContactOwnerCard'
 import { ListingOwnerRequests } from '@/components/listings/ListingOwnerRequests'
 import BookingCard from '@/components/listings/detail/BookingCard'
-import CancellationTerms from '@/components/listings/detail/CancellationTerms'
 import ListingDescription from '@/components/listings/detail/ListingDescription'
 import ListingGallery from '@/components/listings/detail/ListingGallery'
 import ListingHeader from '@/components/listings/detail/ListingHeader'
@@ -19,6 +18,7 @@ import { useRecordListingView } from '@/hooks/listings'
 import { useListingConversations } from '@/hooks/messages'
 import { parseListingDates } from '@/lib/listings'
 import {
+  canRequestListingAgain,
   listingContactActionsPending,
   resolveListingConversationId,
 } from '@/lib/messages'
@@ -63,6 +63,13 @@ export default function ListingDetailView({
     fetchSettled,
     fetchFailed: existing.isError,
     initialId: initialConversationId,
+  })
+  // A finished rental (returned, rated, declined…) must not lock the page on
+  // "Otvori razgovor" - the renter may ask for new dates in the same thread.
+  const canRequestAgain = canRequestListingAgain({
+    conversationId: existingConversationId,
+    fetchSucceeded: existing.isSuccess,
+    bookingStatus: existing.data[0]?.booking?.status,
   })
   const contactActionsPending = listingContactActionsPending({
     conversationId: existingConversationId,
@@ -139,6 +146,7 @@ export default function ListingDetailView({
                 onDatesChange={handleDatesChange}
                 onStartRequest={() => setRequestOpen(true)}
                 existingConversationId={existingConversationId}
+                canRequestAgain={canRequestAgain}
                 contactActionsPending={contactActionsPending}
                 initialQuote={initialQuote}
               />
@@ -153,7 +161,6 @@ export default function ListingDetailView({
                 null (an item with no description) leaves no orphan hairline. */}
             <div className="divide-y divide-border overflow-hidden rounded-xl border border-border bg-card [&>section]:p-5">
               <ListingDescription description={listing.description} />
-              <CancellationTerms policy={listing.cancellation_policy} />
               <PickupLocation
                 locations={listing.pickup_locations}
                 distanceMeters={listing.distance_m}
@@ -183,6 +190,7 @@ export default function ListingDetailView({
         onDatesChange={handleDatesChange}
         onStartRequest={() => setRequestOpen(true)}
         existingConversationId={existingConversationId}
+        canRequestAgain={canRequestAgain}
         contactActionsPending={contactActionsPending}
         initialQuote={initialQuote}
       />
@@ -190,7 +198,7 @@ export default function ListingDetailView({
       {listing.is_own_listing ||
       listing.status !== 'published' ||
       contactActionsPending ||
-      existingConversationId ? null : (
+      (existingConversationId && !canRequestAgain) ? null : (
         <ContactOwnerDialog
           open={requestOpen}
           onOpenChange={setRequestOpen}

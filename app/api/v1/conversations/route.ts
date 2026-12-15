@@ -1,5 +1,5 @@
 import { requireUser } from '@/lib/api/auth'
-import { apiError, apiList, ERROR_CODES } from '@/lib/api/response'
+import { apiList } from '@/lib/api/response'
 import { listConversations } from '@/lib/messages/messages.server'
 
 export async function GET() {

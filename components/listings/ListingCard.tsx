@@ -164,23 +164,30 @@ export default function ListingCard({
             {item.title}
           </h3>
           <p className="text-[13px] text-zinc-500">{location || '\u00a0'}</p>
-          <p className="flex items-center gap-1.5 text-[13px] text-zinc-600">
-            <span className="font-medium text-card-foreground">{priceLabel}</span>
-            <span aria-hidden>·</span>
-            {hasRating ? (
-              <span className="inline-flex items-center gap-0.5">
-                <StarIcon className="size-3 fill-zinc-600 text-zinc-600" aria-hidden />
-                {item.rating_avg?.toFixed(1).replace('.', ',')}
-              </span>
-            ) : (
-              <span>Nema ocena</span>
-            )}
+          {/* Each part carries its own "·" before it, and the row is shifted left
+              by one separator width and clipped, so whichever part starts a
+              line - the first one, or one that wrapped - shows no dangling dot. */}
+          <p data-testid="listing-card-meta" className="overflow-hidden text-[13px] text-zinc-600">
+            <span className="-ml-3 flex flex-wrap items-center">
+              <span className={`${META_PART} font-medium text-card-foreground`}>{priceLabel}</span>
+              {hasRating ? (
+                <span className={`${META_PART} inline-flex items-center gap-0.5`}>
+                  <StarIcon className="size-3 fill-zinc-600 text-zinc-600" aria-hidden />
+                  {item.rating_avg?.toFixed(1).replace('.', ',')}
+                </span>
+              ) : (
+                <span className={META_PART}>Nema ocena</span>
+              )}
+            </span>
           </p>
         </div>
       </Link>
     </article>
   )
 }
+
+const META_PART =
+  "whitespace-nowrap before:inline-block before:w-3 before:text-center before:text-zinc-600 before:content-['·']"
 
 /** Same proportions as the real card, so results landing do not shift the page. */
 export function ListingCardSkeleton() {

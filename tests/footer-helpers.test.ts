@@ -46,7 +46,7 @@ describe('FOOTER_LEGAL_LINKS', () => {
     expect(FOOTER_LEGAL_LINKS.map((link) => link.href)).toEqual([
       '/legal/terms',
       '/legal/privacy',
-      '/support/cancellation-policy',
+      '/legal/advertising-rules',
       '/legal',
     ])
   })
@@ -70,5 +70,11 @@ describe('FOOTER_SOCIAL_LINKS', () => {
       expect(social.href.startsWith('https://')).toBe(true)
       expect(social.label).toBeTruthy()
     }
+  })
+})
+
+describe('cancellation terms removed (8.12.2026)', () => {
+  it('footer no longer links to the cancellation policy', () => {
+    expect(FOOTER_LEGAL_LINKS.some((link) => link.href.includes('cancellation'))).toBe(false)
   })
 })

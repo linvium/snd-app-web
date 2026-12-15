@@ -1,6 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 
 import type { ListingReview, ReviewScope, ReviewSummary } from '@/types/listing-detail'
+import { withInitialDot } from '@/lib/profiles/display-name'
 
 /**
  * Reviews on the item page (doc 04 §11).
@@ -90,7 +91,7 @@ export async function loadReviews(
       author: {
         id: row.author_id as string,
         // A deleted account leaves its reviews standing but loses its name.
-        display_name: (author?.display_name as string) ?? 'Korisnik',
+        display_name: withInitialDot((author?.display_name as string) ?? 'Korisnik'),
         avatar_url: (author?.avatar_url as string | null) ?? null,
       },
       listing: {

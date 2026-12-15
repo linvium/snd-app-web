@@ -31,9 +31,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       return
     }
 
-    authService.getSession().then((nextSession) => {
-      setSession(nextSession)
-      setUser(nextSession?.user ?? null)
+    authService.getSession().then(async (nextSession) => {
+      // getSession() only reads the cookie. A session revoked on the server
+      // (deleted or banned account) would otherwise look signed in forever.
+      const alive = nextSession ? await authService.validateSession() : false
+      const session = alive ? nextSession : null
+      setSession(session)
+      setUser(session?.user ?? null)
       setLoading(false)
     })
 

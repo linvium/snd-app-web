@@ -2,6 +2,10 @@ import Link from 'next/link'
 import Logo from '@/components/ui/Logo'
 import { Button } from '@/components/ui/button'
 
+export const metadata = {
+  title: 'Stranica nije pronađena | SND',
+}
+
 export default function NotFoundPage() {
   return (
     <div className="flex min-h-screen flex-col items-center justify-center bg-background px-4 py-6 text-center">

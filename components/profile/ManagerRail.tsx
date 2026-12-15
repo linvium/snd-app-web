@@ -5,6 +5,7 @@ import { usePathname } from 'next/navigation'
 import {
   CreditCardIcon,
   HeartIcon,
+  KeyRoundIcon,
   LayoutGridIcon,
   MessageSquareIcon,
   PackageIcon,
@@ -21,6 +22,7 @@ const RAIL_ICONS: Record<ManagerNavKey, LucideIcon> = {
   overview: LayoutGridIcon,
   listings: PackageIcon,
   requests: MessageSquareIcon,
+  rentals: KeyRoundIcon,
   favorites: HeartIcon,
   billing: CreditCardIcon,
   settings: SettingsIcon,
@@ -41,7 +43,7 @@ export default function ManagerRail() {
     <nav
       aria-label="Profil meni"
       data-testid="manager-rail"
-      className="sticky top-16 hidden h-[calc(100svh-4rem)] w-[76px] shrink-0 flex-col items-center gap-1 self-start border-r border-border bg-card py-3.5 lg:flex"
+      className="sticky top-16 hidden h-[calc(100svh-4rem)] w-[76px] shrink-0 flex-col items-center gap-1 self-start border-r border-border bg-card py-3.5 md:flex"
     >
       {MANAGER_NAV.map((item) => {
         const Icon = RAIL_ICONS[item.key]

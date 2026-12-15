@@ -7,6 +7,7 @@ import type {
   RespondToBookingResponse,
   SubmitBookingReviewInput,
   SubmitBookingReviewResponse,
+  RenterRental,
 } from '@/types/booking'
 
 async function parseJson<T>(response: Response): Promise<T> {
@@ -21,6 +22,16 @@ async function parseJson<T>(response: Response): Promise<T> {
 }
 
 export const bookingsService = {
+  /** Everything the signed-in user rented or asked to rent, newest first. */
+  listMyRentals: async (signal?: AbortSignal): Promise<RenterRental[]> => {
+    const response = await fetch('/api/v1/bookings?role=renter', {
+      signal,
+      headers: { Accept: 'application/json' },
+    })
+    const payload = await parseJson<{ data: RenterRental[] }>(response)
+    return payload.data
+  },
+
   createRequest: async (input: CreateBookingRequestInput): Promise<CreateBookingRequestResponse> => {
     const response = await fetch('/api/v1/bookings', {
       method: 'POST',
@@ -44,6 +55,7 @@ export const bookingsService = {
         action: input.action,
         startDate: input.startDate ?? null,
         endDate: input.endDate ?? null,
+        reason: input.reason ?? null,
       }),
     })
     const payload = await parseJson<{ data: RespondToBookingResponse }>(response)

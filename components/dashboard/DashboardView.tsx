@@ -3,12 +3,12 @@ import Link from 'next/link'
 import { ActionQueue } from '@/components/dashboard/ActionQueue'
 import { DashboardGreeting } from '@/components/dashboard/DashboardGreeting'
 import { DashboardListings } from '@/components/dashboard/DashboardListings'
+import { MobileManagerMenu } from '@/components/dashboard/MobileManagerMenu'
 import { ProfileSummaryCard } from '@/components/dashboard/ProfileSummaryCard'
 import { RecentMessages } from '@/components/dashboard/RecentMessages'
 import { StatGrid } from '@/components/dashboard/StatGrid'
 import { VerificationBox } from '@/components/profile/VerificationBox'
 import { Button } from '@/components/ui/button'
-import { LISTING_NEW_PATH } from '@/lib/listings/listings.paths'
 import { MANAGER_LISTINGS } from '@/lib/profiles'
 import type { DashboardSummary } from '@/types'
 
@@ -52,6 +52,8 @@ export function DashboardView({ data }: { data: DashboardSummary }) {
         </h2>
         <StatGrid totals={totals} />
       </section>
+
+      <MobileManagerMenu />
 
       <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1fr)_340px]">
         <div className="grid min-w-0 gap-5">

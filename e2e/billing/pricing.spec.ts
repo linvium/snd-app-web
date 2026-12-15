@@ -1,14 +1,12 @@
 import { expect, test } from '@playwright/test'
 
 test.describe('pricing page', () => {
-  test('lists three plans and credit packs that get cheaper per credit', async ({ page }) => {
+  test('lists only credit packs that get cheaper per credit - no subscription plans', async ({ page }) => {
     await page.goto('/pricing')
-    await expect(page.getByRole('heading', { name: 'Pretplata i krediti', level: 1 })).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Krediti za oglase', level: 1 })).toBeVisible()
 
-    await expect(page.getByTestId('plan-card')).toHaveCount(3)
-    for (const card of await page.getByTestId('plan-card').all()) {
-      await expect(card).toContainText('objavljenih u isto vreme')
-    }
+    await expect(page.getByTestId('plan-card')).toHaveCount(0)
+    await expect(page.getByText(/pretplat/i)).toHaveCount(0)
 
     const packs = page.getByTestId('credit-pack-card')
     await expect(packs).toHaveCount(4)
@@ -22,7 +20,7 @@ test.describe('pricing page', () => {
 
   test('says nothing about a guarantee or a fee on renting', async ({ page }) => {
     await page.goto('/pricing')
-    await expect(page.getByTestId('pricing-plans')).toBeVisible()
+    await expect(page.getByTestId('pricing-packs')).toBeVisible()
     await expect(page.getByText(/garancij/i)).toHaveCount(0)
     await expect(page.getByText(/naknad/i)).toHaveCount(0)
   })

@@ -97,13 +97,6 @@ export function dismissCompletenessCard(): void {
   }
 }
 
-/** Strip +381 prefix for the edit form local input */
-export function phoneLocalPart(phone: string | null | undefined): string {
-  if (!phone) return ''
-  if (phone.startsWith('+381')) return phone.slice(4)
-  return phone
-}
-
 export const DEFAULT_PHONE_COUNTRY_CODE = '+381'
 
 /**
@@ -136,6 +129,23 @@ export function isValidSerbianPhone(e164: string): boolean {
 export function isValidBosnianPhone(e164: string): boolean {
   // +387 + 7–9 digits (landline 8, mobile 8 or 9, e.g. 060 xxx xxxx), no leading 0 after country code
   return /^\+387[1-9]\d{6,8}$/.test(e164)
+}
+
+/**
+ * A stored E.164 number split for the edit form: the calling code it starts
+ * with (one of PHONE_COUNTRY_CODES, else the default) and the local part.
+ */
+export function splitPhone(phone: string | null | undefined): { countryCode: string; local: string } {
+  if (!phone) return { countryCode: DEFAULT_PHONE_COUNTRY_CODE, local: '' }
+  const match = PHONE_COUNTRY_CODES.find((country) => phone.startsWith(country.code))
+  return match
+    ? { countryCode: match.code, local: phone.slice(match.code.length) }
+    : { countryCode: DEFAULT_PHONE_COUNTRY_CODE, local: phone }
+}
+
+/** The local part only, without the calling code (see splitPhone). */
+export function phoneLocalPart(phone: string | null | undefined): string {
+  return splitPhone(phone).local
 }
 
 /** Any calling code in PHONE_COUNTRY_CODES. */

@@ -2,7 +2,6 @@ import type { PaymentProvider } from './types.ts'
 import { stripeProvider } from './stripe.ts'
 
 export type {
-  CheckoutMode,
   CheckoutRequest,
   CheckoutSession,
   PaymentEvent,
@@ -22,9 +21,8 @@ export function defaultProviderName(): string {
 /**
  * The adapter for a name, or an error naming the one that was asked for.
  *
- * An order and a subscription store the provider they were created with, so a
- * plan bought under one PSP keeps renewing and cancelling through that PSP even
- * after the default moves on.
+ * An order stores the provider it was created with, so it settles through that
+ * PSP even after the default moves on.
  */
 export function resolveProvider(name?: string | null): PaymentProvider {
   const key = (name && name.trim()) || defaultProviderName()

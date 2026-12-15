@@ -21,12 +21,13 @@ export async function PATCH(
   const auth = await requireUser({ emailVerified: false })
   if (!auth.ok) return auth.response
 
-  let body: { action?: unknown; startDate?: string | null; endDate?: string | null }
+  let body: { action?: unknown; startDate?: string | null; endDate?: string | null; reason?: unknown }
   try {
     body = (await request.json()) as {
       action?: unknown
       startDate?: string | null
       endDate?: string | null
+      reason?: unknown
     }
   } catch {
     return apiError(422, ERROR_CODES.VALIDATION_FAILED, 'Neispravan zahtev.')
@@ -42,6 +43,7 @@ export async function PATCH(
     action,
     startDate: body.startDate ?? null,
     endDate: body.endDate ?? null,
+    reason: typeof body.reason === 'string' ? body.reason : null,
   })
   if ('response' in result) return result.response
   return apiOk(result)

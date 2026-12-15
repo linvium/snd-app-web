@@ -23,7 +23,6 @@ import {
   withDeletedMessage,
   withEditedBody,
 } from '@/lib/messages/messages.helpers'
-import { MESSAGE_TYPES } from '@/types/message'
 
 describe('messagePresentation', () => {
   it('renders a request card for the spec system type with a null sender', () => {
@@ -299,6 +298,11 @@ describe('shouldSubmitComposerOnEnter', () => {
     expect(shouldSubmitComposerOnEnter({ key: 'a', shiftKey: false })).toBe(false)
   })
 
+  it('never sends on Enter from a touch keyboard', () => {
+    expect(shouldSubmitComposerOnEnter({ key: 'Enter', shiftKey: false }, { touch: true })).toBe(false)
+    expect(shouldSubmitComposerOnEnter({ key: 'Enter', shiftKey: false }, { touch: false })).toBe(true)
+  })
+
   it('does not send while an IME composition is in progress', () => {
     expect(
       shouldSubmitComposerOnEnter({
@@ -444,5 +448,87 @@ describe('shouldShowQuickReplies', () => {
   it('shows chips only to the owner who received the request', () => {
     expect(shouldShowQuickReplies('owner')).toBe(true)
     expect(shouldShowQuickReplies('renter')).toBe(false)
+  })
+
+  it('hides chips once the item has been handed over', () => {
+    expect(shouldShowQuickReplies('owner', 'requested')).toBe(true)
+    expect(shouldShowQuickReplies('owner', 'booked')).toBe(true)
+    expect(shouldShowQuickReplies('owner', null)).toBe(true)
+    for (const status of ['picked_up', 'returned', 'rated', 'cancelled', 'declined']) {
+      expect(shouldShowQuickReplies('owner', status)).toBe(false)
+    }
+  })
+})
+
+describe('pendingDateProposal', () => {
+  it('returns the proposal only while the request is open and both dates are set', async () => {
+    const { pendingDateProposal } = await import('@/lib/messages/messages.helpers')
+    const open = { status: 'requested', proposed_start_date: '2026-12-09', proposed_end_date: '2026-12-10' }
+    expect(pendingDateProposal(open)).toEqual({ start: '2026-12-09', end: '2026-12-10' })
+    expect(pendingDateProposal({ ...open, status: 'booked' })).toBeNull()
+    expect(pendingDateProposal({ ...open, proposed_end_date: null })).toBeNull()
+    expect(pendingDateProposal({ status: 'requested' })).toBeNull()
+  })
+})
+
+describe('ticketStatusPill with a pending proposal', () => {
+  it('tells each side whose turn it is', async () => {
+    const { ticketStatusPill } = await import('@/lib/messages/messages.helpers')
+    expect(ticketStatusPill('requested', 'renter', true)?.label).toBe('Predlog datuma')
+    expect(ticketStatusPill('requested', 'owner', true)?.label).toBe('Čeka zakupca')
+    expect(ticketStatusPill('requested', 'owner', false)?.label).toBe('Čeka potvrdu')
+    expect(ticketStatusPill('requested', 'renter', false)?.label).toBe('Zahtev čeka odgovor')
+    expect(ticketStatusPill('booked', 'renter', true)?.label).toBe('Rezervisano')
+  })
+})
+
+describe('isNewProposal', () => {
+  it('needs both dates and a term that differs from the request and the open proposal', async () => {
+    const { isNewProposal } = await import('@/lib/messages/messages.helpers')
+    const booking = {
+      start_date: '2026-12-27',
+      end_date: '2026-12-28',
+      proposed_start_date: '2026-12-29',
+      proposed_end_date: '2026-12-30',
+    }
+    expect(isNewProposal(null, '2026-12-28', booking)).toBe(false)
+    expect(isNewProposal('2026-12-27', '2026-12-28', booking)).toBe(false)
+    expect(isNewProposal('2026-12-29', '2026-12-30', booking)).toBe(false)
+    expect(isNewProposal('2026-12-27', '2026-12-29', booking)).toBe(true)
+  })
+})
+
+describe('ratedStatusPill', () => {
+  it('says Ocenjeno only when both reviews are public', async () => {
+    const { ratedStatusPill } = await import('@/lib/messages/messages.helpers')
+    expect(ratedStatusPill({ id: 'b', status: 'returned' })).toBeNull()
+    expect(ratedStatusPill({ id: 'b', status: 'rated', reviews_published: true })?.label).toBe('Ocenjeno')
+    expect(ratedStatusPill({ id: 'b', status: 'rated', viewer_has_reviewed: true })?.label).toBe('Čeka drugu ocenu')
+    expect(ratedStatusPill({ id: 'b', status: 'rated', viewer_has_reviewed: false })?.label).toBe('Čeka tvoju ocenu')
+  })
+})
+
+describe('reviewSystemMessageText', () => {
+  const rated = (published: boolean, bookingId = 'b') => ({
+    type: 'booking_rated',
+    body: published ? 'Obe ocene su objavljene.' : 'Ocena je ostavljena.',
+    metadata: { booking_id: bookingId, published },
+  })
+
+  it('tells the reader whose review it was', async () => {
+    const { reviewSystemMessageText } = await import('@/lib/messages/messages.helpers')
+    const booking = { id: 'b', status: 'rated' }
+    expect(reviewSystemMessageText(rated(false), { ...booking, viewer_has_reviewed: true })).toMatch(/^Tvoja ocena/)
+    expect(reviewSystemMessageText(rated(false), { ...booking, viewer_has_reviewed: false })).toMatch(/^Druga strana/)
+    expect(reviewSystemMessageText(rated(false), { ...booking, reviews_published: true })).toBe('Prva ocena je ostavljena.')
+  })
+
+  it('leaves other messages, published notes and older rentals alone', async () => {
+    const { reviewSystemMessageText } = await import('@/lib/messages/messages.helpers')
+    const booking = { id: 'b', status: 'rated', viewer_has_reviewed: true }
+    expect(reviewSystemMessageText(rated(true), booking)).toBe('Obe ocene su objavljene.')
+    expect(reviewSystemMessageText(rated(false, 'older'), booking)).toBe('Ocena je ostavljena.')
+    expect(reviewSystemMessageText({ type: 'system', body: 'x', metadata: null }, booking)).toBe('x')
+    expect(reviewSystemMessageText(rated(false), null)).toBe('Ocena je ostavljena.')
   })
 })

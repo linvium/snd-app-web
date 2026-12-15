@@ -1,0 +1,49 @@
+name: CI
+
+# Runs on every push and pull request. A red check means: do not deploy.
+on:
+  push:
+    branches: ['**']
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    name: Lint, types, tests, build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      # Public values only (they ship in the browser bundle anyway). Server
+      # secrets are not needed to lint, type-check, unit-test or build.
+      NEXT_PUBLIC_SUPABASE_URL: https://xdthlucvjobsfcknypwe.supabase.co
+      NEXT_PUBLIC_SUPABASE_ANON_KEY: sb_publishable_7R2s2FZBVhuxqvvAemA9DA_BsTgKRAU
+      NEXT_PUBLIC_APP_URL: https://stvarnadan.rs
+      NEXT_TELEMETRY_DISABLED: '1'
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - run: npm ci
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Type check
+        run: npx tsc --noEmit
+
+      - name: Unit tests
+        run: npm test
+
+      - name: Build
+        run: npm run build
+
+      - name: Dependency audit (high and critical only)
+        run: npm audit --omit=dev --audit-level=high
+        continue-on-error: true

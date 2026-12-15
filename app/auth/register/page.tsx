@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import Link from 'next/link'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
@@ -11,7 +11,7 @@ import { PhoneField } from '@/components/auth/PhoneField'
 import PasswordInput from '@/components/auth/PasswordInput'
 import PasswordStrength from '@/components/auth/PasswordStrength'
 import { useSignUp } from '@/hooks/auth'
-import { validateEmail, validatePassword, validatePhone } from '@/lib/auth'
+import { rememberAuthNext, validateEmail, validatePassword, validatePhone } from '@/lib/auth'
 import { DEFAULT_PHONE_COUNTRY_CODE, normalizePhone } from '@/lib/profiles'
 import { pagePath } from '@/lib/pages/pages.paths'
 
@@ -21,7 +21,16 @@ const PRIVACY_PATH = pagePath('legal', 'privacy')
 
 export default function RegisterPage() {
   const signUp = useSignUp()
+  // Stay busy after success too: the redirect that follows can take a moment,
+  // and the button must not look idle (or be clicked again) in between.
+  const isBusy = signUp.isPending || signUp.isSuccess
   const [method, setMethod] = useState<AuthMethod>('email')
+
+  // Read from the address bar after mount: useSearchParams would need a
+  // Suspense boundary around the whole form for a value only onboarding uses.
+  useEffect(() => {
+    rememberAuthNext(new URLSearchParams(window.location.search).get('next'))
+  }, [])
   const [email, setEmail] = useState('')
   const [phone, setPhone] = useState('')
   const [countryCode, setCountryCode] = useState(DEFAULT_PHONE_COUNTRY_CODE)
@@ -40,6 +49,7 @@ export default function RegisterPage() {
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault()
+    if (isBusy) return
     setShowErrors(true)
 
     const nextIdentifierError = method === 'phone' ? validatePhone(phone, countryCode) : validateEmail(email)
@@ -79,7 +89,7 @@ export default function RegisterPage() {
       </p>
 
       <form onSubmit={handleSubmit} className="flex flex-col gap-5">
-        <AuthMethodTabs value={method} onChange={handleMethodChange} disabled={signUp.isPending} />
+        <AuthMethodTabs value={method} onChange={handleMethodChange} disabled={isBusy} />
 
         {method === 'phone' ? (
           <PhoneField
@@ -91,12 +101,15 @@ export default function RegisterPage() {
             }}
             autoFocus
             error={identifierError}
-            disabled={signUp.isPending}
+            disabled={isBusy}
             onChange={(next) => {
               setPhone(next)
               if (showErrors || identifierError) setIdentifierError(validatePhone(next, countryCode))
             }}
-            onBlur={() => setIdentifierError(validatePhone(phone, countryCode))}
+            onBlur={() => {
+              // Leaving an empty field is not a mistake yet - submit says so.
+              if (phone.trim() || showErrors) setIdentifierError(validatePhone(phone, countryCode))
+            }}
           />
         ) : (
           <TextField
@@ -107,12 +120,14 @@ export default function RegisterPage() {
             autoComplete="email"
             value={email}
             error={identifierError}
-            disabled={signUp.isPending}
+            disabled={isBusy}
             onChange={(e) => {
               setEmail(e.target.value)
               if (showErrors || identifierError) setIdentifierError(validateEmail(e.target.value))
             }}
-            onBlur={() => setIdentifierError(validateEmail(email))}
+            onBlur={() => {
+              if (email.trim() || showErrors) setIdentifierError(validateEmail(email))
+            }}
           />
         )}
 
@@ -149,24 +164,28 @@ export default function RegisterPage() {
               htmlFor="accepted-terms"
               className="cursor-pointer text-sm leading-[1.45] font-normal text-foreground"
             >
-              Prihvatam{' '}
-              <Link
-                href={TERMS_PATH}
-                target="_blank"
-                rel="noopener"
-                className="font-medium text-brand-600"
-              >
-                Uslove korišćenja
-              </Link>{' '}
-              i{' '}
-              <Link
-                href={PRIVACY_PATH}
-                target="_blank"
-                rel="noopener"
-                className="font-medium text-brand-600"
-              >
-                Politiku privatnosti
-              </Link>
+              {/* One inline run: Label is a flex row, and bare text nodes plus
+                  links became four columns ("Prihvatam | Uslove | i | Politiku"). */}
+              <span>
+                Prihvatam{' '}
+                <Link
+                  href={TERMS_PATH}
+                  target="_blank"
+                  rel="noopener"
+                  className="font-medium text-brand-600"
+                >
+                  Uslove korišćenja
+                </Link>{' '}
+                i{' '}
+                <Link
+                  href={PRIVACY_PATH}
+                  target="_blank"
+                  rel="noopener"
+                  className="font-medium text-brand-600"
+                >
+                  Politiku privatnosti
+                </Link>
+              </span>
             </Label>
           </div>
           {termsError ? (
@@ -180,7 +199,7 @@ export default function RegisterPage() {
           </p>
         ) : null}
 
-        <Button type="submit" fullWidth loading={signUp.isPending} disabled={!acceptedTerms}>
+        <Button type="submit" fullWidth loading={isBusy} disabled={!acceptedTerms}>
           Napravi nalog
         </Button>
       </form>

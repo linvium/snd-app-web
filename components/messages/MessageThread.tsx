@@ -17,7 +17,11 @@ import {
 import { BookingStageActions } from '@/components/messages/BookingStageActions'
 import { BookingTicket } from '@/components/messages/BookingTicket'
 import { LeaveReviewDialog } from '@/components/messages/LeaveReviewDialog'
-import { PendingRequestBanner, RequestReviewDialog } from '@/components/messages/RequestReviewDialog'
+import {
+  PendingRequestBanner,
+  RequestReviewDialog,
+  type RequestReviewMode,
+} from '@/components/messages/RequestReviewDialog'
 import { TextMessageBubble } from '@/components/messages/TextMessageBubble'
 import { ThreadDetailPanel } from '@/components/messages/ThreadDetailPanel'
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar'
@@ -32,10 +36,16 @@ import {
   QUICK_REPLIES,
   REQUESTS_PATH,
   formatMessageDayLabel,
+  isBookingRequestType,
+  latestRequestMessageId,
   messageDayKey,
   messagePresentation,
+  pastRequestLabel,
+  pendingDateProposal,
   requestExpiryCaption,
+  reviewSystemMessageText,
   shouldShowQuickReplies,
+  isTouchComposer,
   shouldSubmitComposerOnEnter,
 } from '@/lib/messages'
 import { ApiError } from '@/lib/search'
@@ -88,7 +98,7 @@ export function MessageThread({ conversationId }: { conversationId: string }) {
   const [ticketError, setTicketError] = useState<string | null>(null)
   const [detailsOpen, setDetailsOpen] = useState(false)
   const [reviewOpen, setReviewOpen] = useState(false)
-  const [reviewMode, setReviewMode] = useState<'review' | 'propose'>('review')
+  const [reviewMode, setReviewMode] = useState<RequestReviewMode>('review')
   const [ratingOpen, setRatingOpen] = useState(false)
   const listRef = useRef<HTMLOListElement>(null)
   const inputRef = useRef<HTMLTextAreaElement>(null)
@@ -126,19 +136,23 @@ export function MessageThread({ conversationId }: { conversationId: string }) {
 
   const { conversation, messages } = thread.data
   const { listing, other_party: party, booking } = conversation
+  const latestRequestId = latestRequestMessageId(messages)
   const listingHref = listing.slug ? `/listings/${listing.slug}` : undefined
   const partyName = party.display_name
   const responseText = responseTimeText(party)
   const ratingText = formatRating(party.rating_avg)
   const awaitingOwner = conversation.viewer_role === 'owner' && booking?.status === 'requested'
+  // The yellow "waiting for you" banner is wrong while the renter has the
+  // owner's proposal in hand; the stage bar says whose turn it is then.
+  const ownerTurn = awaitingOwner && !(booking && pendingDateProposal(booking))
 
-  const openReview = (mode: 'review' | 'propose' = 'review') => {
+  const openReview = (mode: RequestReviewMode = 'review') => {
     setTicketError(null)
     setReviewMode(mode)
     setReviewOpen(true)
   }
 
-  const handleTicketRespond = (action: 'accept' | 'decline') => {
+  const handleTicketRespond = (action: 'accept') => {
     if (!booking) return
     setTicketError(null)
     respond.mutate(
@@ -259,7 +273,7 @@ export function MessageThread({ conversationId }: { conversationId: string }) {
           <ChevronRightIcon className="size-4 shrink-0 text-muted-foreground" aria-hidden />
         </Link>
 
-        {awaitingOwner && booking ? (
+        {ownerTurn && booking ? (
           <PendingRequestBanner booking={booking} onReview={() => openReview('review')} />
         ) : null}
 
@@ -278,6 +292,8 @@ export function MessageThread({ conversationId }: { conversationId: string }) {
         >
           <li className="min-h-0 flex-1" aria-hidden />
           {messages.map((message, index) => {
+            const isPastRequest =
+              isBookingRequestType(message.type) && message.id !== latestRequestId
             const previous = messages[index - 1]
             const showDay =
               !previous || messageDayKey(previous.created_at) !== messageDayKey(message.created_at)
@@ -292,7 +308,18 @@ export function MessageThread({ conversationId }: { conversationId: string }) {
                   </p>
                 ) : null}
 
-                {presentation === 'request_card' ? (
+                {isPastRequest ? (
+                  // An earlier booking in the same thread (renting the item
+                  // again reuses it). Only the latest request gets the live
+                  // ticket - this one used to repeat the current dates and the
+                  // accept/decline buttons.
+                  <p
+                    data-testid="past-request"
+                    className="m-0 self-center text-center text-[12.5px] text-muted-foreground"
+                  >
+                    {pastRequestLabel(message.metadata)}
+                  </p>
+                ) : presentation === 'request_card' ? (
                   booking ? (
                     <BookingTicket
                       booking={booking}
@@ -304,7 +331,7 @@ export function MessageThread({ conversationId }: { conversationId: string }) {
                       actionError={ticketError}
                       onReview={awaitingOwner ? () => openReview('review') : undefined}
                       onAccept={awaitingOwner ? () => handleTicketRespond('accept') : undefined}
-                      onDecline={awaitingOwner ? () => handleTicketRespond('decline') : undefined}
+                      onDecline={awaitingOwner ? () => openReview('decline') : undefined}
                       onPropose={awaitingOwner ? () => openReview('propose') : undefined}
                     />
                   ) : null
@@ -313,7 +340,7 @@ export function MessageThread({ conversationId }: { conversationId: string }) {
                     data-testid="system-message"
                     className="m-0 self-center text-center text-[12.5px] text-muted-foreground"
                   >
-                    {message.body}
+                    {reviewSystemMessageText(message, booking ?? null)}
                   </p>
                 ) : (
                   <TextMessageBubble
@@ -333,7 +360,7 @@ export function MessageThread({ conversationId }: { conversationId: string }) {
           className="shrink-0 border-t border-border bg-card px-3 pt-2.5 pb-[calc(0.75rem+env(safe-area-inset-bottom))] sm:px-4 lg:pb-3"
         >
           <div className="mx-auto w-full max-w-[720px]">
-            {shouldShowQuickReplies(conversation.viewer_role) && body.trim().length === 0 ? (
+            {shouldShowQuickReplies(conversation.viewer_role, booking?.status) && body.trim().length === 0 ? (
               <div className="snd-thin-scroll mb-2 flex gap-2 overflow-x-auto pb-1">
                 {QUICK_REPLIES.map((reply) => (
                   <button
@@ -359,7 +386,7 @@ export function MessageThread({ conversationId }: { conversationId: string }) {
                 value={body}
                 onChange={(event) => setBody(event.target.value)}
                 onKeyDown={(event) => {
-                  if (!shouldSubmitComposerOnEnter(event)) return
+                  if (!shouldSubmitComposerOnEnter(event, { touch: isTouchComposer() })) return
                   event.preventDefault()
                   if (sendMessage.isPending) return
                   event.currentTarget.form?.requestSubmit()
@@ -382,7 +409,7 @@ export function MessageThread({ conversationId }: { conversationId: string }) {
             </div>
 
             <p
-              className="mt-1.5 mb-0 text-[11px] leading-4 text-muted-foreground"
+              className="mt-1.5 mb-0 text-[11px] leading-4 text-muted-foreground [@media(pointer:coarse)]:hidden"
               data-testid="composer-hint"
             >
               Enter šalje poruku. Shift + Enter novi red.

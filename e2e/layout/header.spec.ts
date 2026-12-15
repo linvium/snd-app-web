@@ -169,7 +169,12 @@ test.describe('header layout', () => {
     expect(before.q && before.city && before.dates && before.submit).toBeTruthy()
 
     await city.click()
-    await expect(submit).toContainText('Pretraži')
+    // The submit stays a round icon (aria-label "Pretraži"): expanding it to a
+    // text button used to squeeze the dates out of the bar.
+    const dateLabel = dates.locator('button').first().locator('span').last()
+    expect(
+      await dateLabel.evaluate((node) => node.scrollWidth <= node.clientWidth + 1)
+    ).toBe(true)
 
     await expect(async () => {
       const after = {

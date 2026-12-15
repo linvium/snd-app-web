@@ -15,9 +15,12 @@ import type {
  * proof - the webhook is what settles the order, because it is the only
  * version of events the browser cannot influence.
  *
- * Credits are a one-off `payment` session. A plan is a `subscription` session
- * with an inline recurring price, so nothing has to be set up in the dashboard
- * first; later periods arrive as `invoice.paid`.
+ * Credits are a one-off `payment` session for a price from the Stripe product
+ * catalogue. Each pack is a product with one price whose lookup key is
+ * `snd_credits_<pack key>`, set up the same way in test and live, so nothing
+ * account-specific is stored in our database. The catalogue price has to match
+ * what the order says it costs - if somebody changes one without the other,
+ * the checkout refuses instead of charging an amount the owner never saw.
  *
  * `apiVersion` is deliberately unset: the account's own default applies, so a
  * pinned string here can never drift out of step with the dashboard.
@@ -60,6 +63,11 @@ function idOf(value: unknown): string | null {
 
 type Metadata = Record<string, string> | null | undefined
 
+/** The lookup key a credit pack's price carries in the Stripe catalogue. */
+export function priceLookupKey(packKey: string): string {
+  return `snd_credits_${packKey}`
+}
+
 export const stripeProvider: PaymentProvider = {
   name: 'stripe',
 
@@ -69,44 +77,37 @@ export const stripeProvider: PaymentProvider = {
       throw new Error('ORDER_EXPIRING')
     }
 
-    const recurring = request.mode === 'subscription'
+    const stripe = client()
+    const lookupKey = priceLookupKey(request.packKey)
+    const prices = await stripe.prices.list({ lookup_keys: [lookupKey], active: true, limit: 1 })
+    const price = prices.data[0]
+    if (!price) {
+      throw new Error(`PRICE_NOT_FOUND ${lookupKey}`)
+    }
+    if (
+      price.type !== 'one_time' ||
+      price.unit_amount !== request.amountMinor ||
+      price.currency !== request.currency.toLowerCase()
+    ) {
+      throw new Error(
+        `PRICE_MISMATCH ${lookupKey}: stripe ${price.unit_amount} ${price.currency}, order ${request.amountMinor} ${request.currency}`
+      )
+    }
+
     const metadata = { snd_token: request.token }
 
-    const session = await client().checkout.sessions.create({
-      mode: request.mode,
+    const session = await stripe.checkout.sessions.create({
+      mode: 'payment',
       // Card only. Delayed-notification methods can settle days later, long
-      // after the owner expected the plan or the credits to be there.
+      // after the owner expected the credits to be there.
       payment_method_types: ['card'],
       customer_email: request.customerEmail ?? undefined,
       client_reference_id: request.token,
       expires_at: expiresAt,
-      line_items: [
-        {
-          quantity: 1,
-          price_data: {
-            currency: request.currency.toLowerCase(),
-            unit_amount: request.amountMinor,
-            product_data: {
-              name: request.productName,
-              description: request.productDescription ?? undefined,
-            },
-            ...(recurring
-              ? {
-                  recurring: {
-                    interval: 'month' as const,
-                    interval_count: Math.max(1, request.intervalMonths),
-                  },
-                }
-              : {}),
-          },
-        },
-      ],
-      // On the session and on what it creates: a renewal invoice carries only
-      // the subscription's metadata, a refused card only the intent's.
+      line_items: [{ price: price.id, quantity: 1 }],
+      // On the session and on the intent: a refused card reports only the intent.
       metadata,
-      ...(recurring
-        ? { subscription_data: { metadata } }
-        : { payment_intent_data: { metadata } }),
+      payment_intent_data: { metadata },
       success_url: request.successUrl,
       cancel_url: request.cancelUrl,
     })
@@ -138,9 +139,6 @@ export const stripeProvider: PaymentProvider = {
       kind: 'ignored',
       token: null,
       providerReference: null,
-      subscriptionId: null,
-      periodEnd: null,
-      amountMinor: null,
       reason: null,
       type: event.type,
     }
@@ -152,8 +150,6 @@ export const stripeProvider: PaymentProvider = {
           id?: string
           client_reference_id?: string | null
           payment_intent?: unknown
-          subscription?: unknown
-          invoice?: unknown
           payment_status?: string
         }
         // A completed session can still be unpaid while a delayed method
@@ -165,9 +161,7 @@ export const stripeProvider: PaymentProvider = {
           ...base,
           kind: 'paid',
           token: session.client_reference_id ?? metadata?.snd_token ?? null,
-          providerReference:
-            idOf(session.invoice) ?? idOf(session.payment_intent) ?? session.id ?? null,
-          subscriptionId: idOf(session.subscription),
+          providerReference: idOf(session.payment_intent) ?? session.id ?? null,
         }
       }
 
@@ -207,51 +201,8 @@ export const stripeProvider: PaymentProvider = {
         }
       }
 
-      case 'invoice.paid': {
-        const invoice = object as {
-          id?: string
-          subscription?: unknown
-          amount_paid?: number
-          lines?: { data?: Array<{ period?: { end?: number } }> }
-          subscription_details?: { metadata?: Metadata } | null
-          parent?: {
-            subscription_details?: { subscription?: unknown; metadata?: Metadata } | null
-          } | null
-        }
-        // Older API versions put the subscription on the invoice, newer ones
-        // under `parent`; either is the same subscription.
-        const details = invoice.parent?.subscription_details
-        const end = invoice.lines?.data?.[0]?.period?.end
-        return {
-          ...base,
-          kind: 'renewed',
-          token:
-            details?.metadata?.snd_token ?? invoice.subscription_details?.metadata?.snd_token ?? null,
-          providerReference: invoice.id ?? null,
-          subscriptionId: idOf(invoice.subscription) ?? idOf(details?.subscription),
-          periodEnd: typeof end === 'number' ? new Date(end * 1000) : null,
-          amountMinor: typeof invoice.amount_paid === 'number' ? invoice.amount_paid : null,
-        }
-      }
-
-      case 'customer.subscription.deleted':
-        return {
-          ...base,
-          kind: 'subscription_ended',
-          token: metadata?.snd_token ?? null,
-          subscriptionId: idOf(object.id),
-        }
-
       default:
         return base
     }
-  },
-
-  async cancelSubscription(subscriptionId: string, options?: { immediately?: boolean }) {
-    if (options?.immediately) {
-      await client().subscriptions.cancel(subscriptionId)
-      return
-    }
-    await client().subscriptions.update(subscriptionId, { cancel_at_period_end: true })
   },
 }

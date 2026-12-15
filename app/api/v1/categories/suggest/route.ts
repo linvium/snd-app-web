@@ -2,17 +2,8 @@ import { NextRequest } from 'next/server'
 
 import { apiError, apiList, ERROR_CODES } from '@/lib/api/response'
 import { createClient } from '@/lib/supabase/server'
+import { suggestCategories } from '@/lib/categories/categories.suggest'
 import type { SndCategoryCatalog } from '@/types/category'
-
-function normalize(value: string): string {
-  return value
-    .toLowerCase()
-    .replace(/š/g, 's')
-    .replace(/đ/g, 'dj')
-    .replace(/č/g, 'c')
-    .replace(/ć/g, 'c')
-    .replace(/ž/g, 'z')
-}
 
 export async function GET(request: NextRequest) {
   const title = request.nextUrl.searchParams.get('title')?.trim() ?? ''
@@ -36,19 +27,7 @@ export async function GET(request: NextRequest) {
   const rows = (data ?? []) as SndCategoryCatalog[]
   const parentIds = new Set(rows.map((row) => row.parent_id).filter((id): id is string => Boolean(id)))
   const leaves = rows.filter((row) => !parentIds.has(row.id))
-  const needle = normalize(title)
-
-  const scored = leaves
-    .map((row) => {
-      const haystack = normalize(`${row.name} ${row.full_path}`)
-      const index = haystack.indexOf(needle)
-      const score = index === -1 ? -1 : needle.length / haystack.length + (index === 0 ? 1 : 0)
-      return { row, score }
-    })
-    .filter((item) => item.score >= 0)
-    .sort((a, b) => b.score - a.score)
-    .slice(0, 2)
-    .map((item) => item.row)
+  const scored = suggestCategories(title, leaves)
 
   if (scored.length > 0) {
     return apiList(scored, { total: scored.length })

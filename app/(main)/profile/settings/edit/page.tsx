@@ -3,20 +3,29 @@
 import { useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
+import { PhoneField } from '@/components/auth/PhoneField'
 import { AvatarUploadField } from '@/components/profile/AvatarUploadField'
+import { NOTIFICATION_EMAIL_HINT, NotificationEmailForm } from '@/components/profile/NotificationEmailForm'
 import { Button } from '@/components/ui/button'
 import { PageLoading } from '@/components/ui/page-loading'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { TextField } from '@/components/ui/text-field'
-import { useCurrentUser, useLocations, useUpdateProfile, useUploadAvatar } from '@/hooks/user'
+import {
+  useCurrentUser,
+  useLocations,
+  useSetDefaultLocation,
+  useUpdateProfile,
+  useUploadAvatar,
+} from '@/hooks/user'
 import { ApiError } from '@/lib/search'
 import {
+  DEFAULT_PHONE_COUNTRY_CODE,
   SETTINGS_LOCATIONS,
   SETTINGS_PROFILE,
-  isValidSerbianPhone,
+  isValidPhone,
   normalizePhone,
-  phoneLocalPart,
+  splitPhone,
 } from '@/lib/profiles'
 import { cn } from '@/lib/utils'
 
@@ -26,11 +35,17 @@ export default function EditProfilePage() {
   const { data: locations = [], isLoading: locationsLoading } = useLocations()
   const updateProfile = useUpdateProfile()
   const uploadAvatar = useUploadAvatar()
+  const setDefaultLocation = useSetDefaultLocation()
+  // The rest of the app (search, map, profile overview) reads locations.is_default,
+  // so that is the source of truth for this picker - not the unused
+  // user_profiles.primary_location_id it used to read and write on its own.
+  const currentDefaultId = locations.find((location) => location.is_default)?.id ?? ''
 
   const [firstName, setFirstName] = useState('')
   const [lastName, setLastName] = useState('')
   const [displayName, setDisplayName] = useState('')
   const [phone, setPhone] = useState('')
+  const [phoneCountryCode, setPhoneCountryCode] = useState(DEFAULT_PHONE_COUNTRY_CODE)
   const [about, setAbout] = useState('')
   const [primaryLocationId, setPrimaryLocationId] = useState('')
   const [avatarFile, setAvatarFile] = useState<File | null>(null)
@@ -48,11 +63,16 @@ export default function EditProfilePage() {
     setFirstName(profile.first_name ?? '')
     setLastName(profile.last_name ?? '')
     setDisplayName(profile.display_name ?? '')
-    setPhone(phoneLocalPart(profile.phone))
+    const storedPhone = splitPhone(profile.phone)
+    setPhone(storedPhone.local)
+    setPhoneCountryCode(storedPhone.countryCode)
     setAbout(profile.about ?? '')
-    setPrimaryLocationId(profile.primary_location_id ?? '')
     if (!avatarFile) setAvatarPreview(profile.avatar_url ?? null)
   }, [user, avatarFile])
+
+  useEffect(() => {
+    setPrimaryLocationId(currentDefaultId)
+  }, [currentDefaultId])
 
   useEffect(() => {
     return () => {
@@ -79,8 +99,8 @@ export default function EditProfilePage() {
 
     const trimmedPhone = phone.trim()
     if (!phoneLocked && trimmedPhone) {
-      const normalized = normalizePhone(trimmedPhone)
-      if (!isValidSerbianPhone(normalized)) {
+      const normalized = normalizePhone(trimmedPhone, phoneCountryCode)
+      if (!isValidPhone(normalized)) {
         next.phone = 'Unesi ispravan broj telefona.'
       }
     }
@@ -109,7 +129,7 @@ export default function EditProfilePage() {
     setSavedMessage('')
     if (!validate()) return
 
-    const normalizedPhone = !phoneLocked && phone.trim() ? normalizePhone(phone) : ''
+    const normalizedPhone = !phoneLocked && phone.trim() ? normalizePhone(phone, phoneCountryCode) : ''
 
     try {
       if (avatarFile) {
@@ -123,6 +143,9 @@ export default function EditProfilePage() {
         about: about.trim() || null,
         primary_location_id: primaryLocationId || null,
       })
+      if (primaryLocationId && primaryLocationId !== currentDefaultId) {
+        await setDefaultLocation.mutateAsync(primaryLocationId)
+      }
       setSavedMessage('Sačuvano')
       setTimeout(() => router.push(SETTINGS_PROFILE), 600)
     } catch {
@@ -130,7 +153,7 @@ export default function EditProfilePage() {
     }
   }
 
-  const saving = updateProfile.isPending || uploadAvatar.isPending
+  const saving = updateProfile.isPending || uploadAvatar.isPending || setDefaultLocation.isPending
   const saveError =
     (uploadAvatar.error instanceof ApiError
       ? uploadAvatar.error.message
@@ -198,42 +221,39 @@ export default function EditProfilePage() {
           </div>
         </div>
 
-        <div className="flex w-full flex-col gap-1.5">
-          <Label htmlFor="phone" className="text-sm font-medium text-foreground">
-            Telefon
-          </Label>
-          {phoneLocked ? (
+        {phoneLocked ? (
+          <div className="flex w-full flex-col gap-1.5">
+            <Label htmlFor="phone" className="text-sm font-medium text-foreground">
+              Telefon
+            </Label>
+            <Input id="phone" name="phone" type="tel" value={lockedPhone} readOnly disabled />
+            <p className="m-0 text-[13px] text-muted-foreground">
+              Ovaj broj si potvrdio pri registraciji i ne može se menjati.
+            </p>
+          </div>
+        ) : (
+          <PhoneField
+            value={phone}
+            onChange={setPhone}
+            countryCode={phoneCountryCode}
+            onCountryCodeChange={setPhoneCountryCode}
+            error={errors.phone}
+          />
+        )}
+
+        {/* Phone sign-ups have no address; notifications only go out by email. */}
+        <div id="notification-email" className="flex w-full scroll-mt-24 flex-col gap-1.5">
+          {user?.email ? (
             <>
-              <Input id="phone" name="phone" type="tel" value={lockedPhone} readOnly disabled />
-              <p className="m-0 text-[13px] text-muted-foreground">
-                Ovaj broj si potvrdio pri registraciji i ne može se menjati.
-              </p>
+              <Label htmlFor="account-email" className="text-sm font-medium text-foreground">
+                Mejl
+              </Label>
+              <Input id="account-email" type="email" value={user.email} readOnly disabled />
+              <p className="m-0 text-[13px] text-muted-foreground">{NOTIFICATION_EMAIL_HINT}</p>
             </>
           ) : (
-            <div className="flex gap-2">
-              <span
-                aria-hidden
-                className="inline-flex h-11 shrink-0 items-center rounded-md border border-input bg-muted px-3 text-[15px] font-semibold text-foreground"
-              >
-                +381
-              </span>
-              <Input
-                id="phone"
-                name="phone"
-                type="tel"
-                inputMode="numeric"
-                autoComplete="tel-national"
-                value={phone}
-                placeholder="641234567"
-                aria-invalid={errors.phone ? true : undefined}
-                onChange={(e) => setPhone(e.target.value.replace(/[^\d]/g, ''))}
-                className="flex-1"
-              />
-            </div>
+            <NotificationEmailForm />
           )}
-          {errors.phone ? (
-            <p className="m-0 text-[13px] text-destructive">{errors.phone}</p>
-          ) : null}
         </div>
 
         <div className="flex w-full flex-col gap-1.5">

@@ -1,8 +1,8 @@
 import { NextRequest } from 'next/server'
 
 import { requireUser } from '@/lib/api/auth'
-import { apiError, apiOk, ERROR_CODES } from '@/lib/api/response'
-import { createRentalRequest } from '@/lib/bookings/bookings.server'
+import { apiError, apiList, apiOk, ERROR_CODES } from '@/lib/api/response'
+import { createRentalRequest, listRenterRentals } from '@/lib/bookings/bookings.server'
 import type { CreateBookingRequestInput } from '@/types/booking'
 
 export async function POST(request: NextRequest) {
@@ -25,4 +25,19 @@ export async function POST(request: NextRequest) {
 
   if ('response' in result) return result.response
   return apiOk(result, 201)
+}
+
+/** GET /api/v1/bookings?role=renter - "Moji najmovi". Only the renter view exists for now. */
+export async function GET(request: NextRequest) {
+  const auth = await requireUser({ emailVerified: false })
+  if (!auth.ok) return auth.response
+
+  const role = new URL(request.url).searchParams.get('role') ?? 'renter'
+  if (role !== 'renter') {
+    return apiError(422, ERROR_CODES.VALIDATION_FAILED, 'Nepoznata uloga.')
+  }
+
+  const result = await listRenterRentals(auth.supabase, auth.userId)
+  if ('response' in result) return result.response
+  return apiList(result, { total: result.length })
 }

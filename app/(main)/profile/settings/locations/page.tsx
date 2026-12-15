@@ -4,7 +4,7 @@ import { useState } from 'react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { PageLoading } from '@/components/ui/page-loading'
-import AddLocationForm from '@/components/profile/AddLocationForm'
+import { AddLocationModal } from '@/components/listings/publish/AddLocationModal'
 import {
   useDeleteLocation,
   useLocations,
@@ -130,12 +130,12 @@ export default function LocationsPage() {
         </ul>
       ) : null}
 
-      {showForm ? (
-        <AddLocationForm
-          onCancel={() => setShowForm(false)}
-          onSuccess={() => setShowForm(false)}
-        />
-      ) : locations.length > 0 ? (
+      {/* Same dialog as in the publish form: address search, map pin and the
+          blurred public point. The old inline form asked for GPS or for
+          coordinates typed by hand. */}
+      <AddLocationModal open={showForm} onOpenChange={setShowForm} onCreated={() => setShowForm(false)} />
+
+      {locations.length > 0 ? (
         <div className="flex flex-col gap-2">
           <Button fullWidth disabled={atLimit} onClick={() => setShowForm(true)}>
             + Dodaj lokaciju

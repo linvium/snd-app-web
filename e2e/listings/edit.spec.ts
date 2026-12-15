@@ -202,7 +202,6 @@ test.describe('locked fields with active booking', () => {
     await expect(visible(page, 'publish-form')).toBeVisible()
 
     await expect(visible(page, 'category-picker')).toBeDisabled()
-    await expect(page.getByTestId('cancellation-group').getByRole('radio').first()).toBeDisabled()
     await expect(page.locator('#item-value')).toBeDisabled()
     await expect(page.getByTestId('locked-field-notice').first()).toBeVisible()
     await expect(page.locator('#price-1')).toBeEnabled()

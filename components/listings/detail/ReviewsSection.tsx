@@ -161,7 +161,7 @@ export default function ReviewsSection({
 
       {summary.rating_count === 0 ? (
         <p className="m-0 rounded-xl border border-border bg-muted px-4 py-6 text-center text-sm text-muted-foreground">
-          Još nema recenzija za ovaj predmet. Budi prvi.
+          Još nema recenzija. Ocene ostavljaju zakupci posle završenog najma.
         </p>
       ) : (
         <>

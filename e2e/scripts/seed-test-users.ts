@@ -242,40 +242,32 @@ async function main() {
   const ownerLocationId = await ensureLocation(admin, ownerId)
   await ensureOwnerListing(admin, ownerId, unverifiedId, ownerLocationId)
   await ensureListingPlan(admin, verifiedId)
-  await ensureListingPlan(admin, ownerId)
+  await ensureListingCredits(admin, ownerId)
   console.log('E2E test users are ready.')
 }
 
 /**
- * The suite publishes listings, and the database meters every publish against
- * a plan or a credit. A long Pro plan keeps those runs independent of billing.
+ * The suite publishes listings, and the database charges every publish one
+ * credit (there are no subscription plans since 8.12.2026). Topping the owner
+ * up to a healthy balance keeps those runs independent of billing.
  */
-async function ensureListingPlan(admin: ReturnType<typeof createClient>, userId: string) {
-  const { data: current } = await admin
-    .from('user_subscriptions')
-    .select('id')
-    .eq('user_id', userId)
-    .eq('status', 'active')
-    .gt('current_period_end', new Date().toISOString())
-    .limit(1)
-    .maybeSingle()
-  if (current) return
+const E2E_CREDIT_FLOOR = 100
 
-  // Only one plan may be active; a lapsed one would block the insert.
-  await admin
-    .from('user_subscriptions')
-    .update({ status: 'expired' })
+async function ensureListingCredits(admin: ReturnType<typeof createClient>, userId: string) {
+  const { data: rows, error: readError } = await admin
+    .from('listing_credit_transactions')
+    .select('delta')
     .eq('user_id', userId)
-    .eq('status', 'active')
+  if (readError) throw readError
 
-  const periodEnd = new Date()
-  periodEnd.setFullYear(periodEnd.getFullYear() + 10)
-  const { error } = await admin.from('user_subscriptions').insert({
+  const balance = (rows ?? []).reduce((sum, row) => sum + Number((row as { delta: number }).delta), 0)
+  if (balance >= E2E_CREDIT_FLOOR) return
+
+  const { error } = await admin.from('listing_credit_transactions').insert({
     user_id: userId,
-    plan_key: 'pro',
-    status: 'active',
-    current_period_end: periodEnd.toISOString(),
-    provider: 'manual',
+    delta: E2E_CREDIT_FLOOR - balance,
+    reason: 'grant',
+    note: 'TEST - e2e seed',
   })
   if (error) throw error
 }

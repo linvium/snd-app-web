@@ -210,3 +210,22 @@ export function withFilters(
   const resetsPaging = Object.keys(changes).some((key) => key !== 'page' && key !== 'mapOpen')
   return { ...params, ...changes, page: resetsPaging ? 1 : (changes.page ?? params.page) }
 }
+
+/**
+ * Search state as read from the address bar. Paging is never taken from it:
+ * infinite scroll keeps earlier pages in memory only, so `?page=6` on a refresh
+ * showed the last 8 of 58 results and nothing above them.
+ */
+export function parseSearchParamsFromUrl(source: ParamSource): SearchParams {
+  return { ...parseSearchParams(source), page: 1 }
+}
+
+/** The query string written to the address bar - `page` is always left out. */
+export function searchUrlQuery(params: SearchParams): string {
+  return buildSearchQuery({ ...params, page: 1 }).toString()
+}
+
+/** True when two searches differ only in the in-memory page. */
+export function sameSearchIgnoringPage(a: SearchParams, b: SearchParams): boolean {
+  return searchUrlQuery(a) === searchUrlQuery(b)
+}

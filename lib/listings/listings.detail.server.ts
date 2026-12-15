@@ -11,6 +11,7 @@ import type {
   PickupLocation,
 } from '@/types/listing-detail'
 import type { CancellationPolicy, ListingStatus } from '@/types/listing'
+import { withInitialDot } from '@/lib/profiles/display-name'
 
 /**
  * Loads everything the item page shows (doc 04 §14).
@@ -64,7 +65,10 @@ export async function loadListingDetail(
 
   // A draft is reachable only by its owner, and RLS has already established
   // that the caller is one or the other.
-  if (row.status === 'rejected' && row.owner_id !== viewer.id) {
+  // Only the owner sees a listing that is not published. RLS lets a
+  // conversation party read a paused or archived listing (for the inbox and
+  // "Moji najmovi"), so the detail page must not rely on RLS alone.
+  if (!isListingVisibleOnDetail(row.status as string, row.owner_id as string, viewer.id)) {
     return { kind: 'not_found' }
   }
 
@@ -189,7 +193,7 @@ export async function loadListingDetail(
 
   const owner: OwnerSummary = {
     id: ownerId,
-    display_name: (ownerRow?.display_name as string) ?? 'Korisnik',
+    display_name: withInitialDot((ownerRow?.display_name as string) ?? 'Korisnik'),
     avatar_url: (ownerRow?.avatar_url as string | null) ?? null,
     is_verified: Boolean(ownerRow?.is_verified),
     member_since: (ownerRow?.member_since as string) ?? (row.created_at as string),
@@ -259,4 +263,14 @@ function nearestDistanceMeters(
   })
 
   return Math.round(Math.min(...distances))
+}
+
+/** Who may open the public detail page of a listing in a given status. */
+export function isListingVisibleOnDetail(
+  status: string,
+  ownerId: string,
+  viewerId: string | null
+): boolean {
+  if (viewerId && viewerId === ownerId) return true
+  return status === 'published'
 }

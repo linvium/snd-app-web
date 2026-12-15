@@ -31,6 +31,8 @@ import {
   useUploadListingImage,
 } from '@/hooks/listings'
 
+const MAX_PARALLEL_UPLOADS = 1
+
 const READY_TYPES = new Set(['image/jpeg', 'image/jpg', 'image/png', 'image/webp'])
 
 function jpegFileName(name: string): string {
@@ -226,7 +228,9 @@ export function PhotosStep({
   }, [images, pending, emptySlots])
 
   const pumpQueue = () => {
-    while (queueRef.current.length > 0 && activeRef.current < 3) {
+    // One at a time: the server numbers photos in arrival order, so parallel
+    // uploads finished in random order and the first photo was not the cover.
+    while (queueRef.current.length > 0 && activeRef.current < MAX_PARALLEL_UPLOADS) {
       const file = queueRef.current.shift()
       if (!file) break
       void startUpload(file)

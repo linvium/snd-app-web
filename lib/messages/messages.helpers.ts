@@ -198,13 +198,25 @@ export function formatMessageDayLabel(iso: string, now = new Date()): string {
   return `${pad(date.getDate())}.${pad(date.getMonth() + 1)}.${date.getFullYear()}.`
 }
 
-export function shouldSubmitComposerOnEnter(event: {
-  key: string
-  shiftKey: boolean
-  nativeEvent?: { isComposing?: boolean }
-}): boolean {
+export function shouldSubmitComposerOnEnter(
+  event: {
+    key: string
+    shiftKey: boolean
+    nativeEvent?: { isComposing?: boolean }
+  },
+  options: { touch?: boolean } = {}
+): boolean {
   if (event.nativeEvent?.isComposing) return false
+  // A phone keyboard has no Shift + Enter: Enter has to stay a new line there,
+  // and the send button sends.
+  if (options.touch) return false
   return event.key === 'Enter' && !event.shiftKey
+}
+
+/** Coarse pointer = touch screen without a mouse; the composer follows phone conventions. */
+export function isTouchComposer(): boolean {
+  if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return false
+  return window.matchMedia('(pointer: coarse)').matches
 }
 
 export type ConversationTab = 'all' | 'unread' | 'requests'
@@ -259,8 +271,14 @@ export function bookingStatusPill(status: string | null | undefined): BookingPil
  */
 export function ticketStatusPill(
   status: string | null | undefined,
-  role: ConversationRole
+  role: ConversationRole,
+  hasProposal = false
 ): BookingPill | null {
+  if (status === 'requested' && hasProposal) {
+    return role === 'renter'
+      ? { label: 'Predlog datuma', tone: 'wait' }
+      : { label: 'Čeka zakupca', tone: 'wait' }
+  }
   if (status === 'requested' && role === 'owner') {
     return { label: 'Čeka potvrdu', tone: 'wait' }
   }
@@ -275,6 +293,16 @@ export function ticketStatusPill(
  */
 export function isOpenRequestStatus(status: string | null | undefined): boolean {
   return status === 'requested'
+}
+
+/**
+ * A booking that still ties renter and item together: waiting for an answer,
+ * agreed, or the item is out. Anything else (returned, rated, declined,
+ * expired, cancelled) is finished, so the renter may ask for new dates - the
+ * request RPC reuses the same conversation for it.
+ */
+export function isActiveBookingStatus(status: string | null | undefined): boolean {
+  return status === 'requested' || status === 'booked' || status === 'picked_up'
 }
 
 type FilterableConversation = {
@@ -331,6 +359,123 @@ export const QUICK_REPLIES: readonly string[] = [
 ] as const
 
 /** Owner received the request; the renter who sent it does not need these chips. */
-export function shouldShowQuickReplies(role: ConversationRole): boolean {
-  return role === 'owner'
+export function shouldShowQuickReplies(role: ConversationRole, bookingStatus?: string | null): boolean {
+  if (role !== 'owner') return false
+  // The chips are about availability and arranging pickup; after the
+  // handover they no longer fit the conversation.
+  return !bookingStatus || bookingStatus === 'requested' || bookingStatus === 'booked'
+}
+
+/**
+ * Renting the same item again reuses the thread, so a conversation can hold
+ * several request cards. Only the newest one is the live ticket; older ones
+ * must not repeat the current dates and accept/decline buttons.
+ */
+export function latestRequestMessageId<T extends { id: string; type: MessageType | string }>(
+  messages: T[]
+): string | null {
+  for (let index = messages.length - 1; index >= 0; index -= 1) {
+    if (isBookingRequestType(messages[index].type)) return messages[index].id
+  }
+  return null
+}
+
+/** One line for an earlier request in the same thread: "Raniji zahtev za 9–11. dec". */
+export function pastRequestLabel(metadata: Record<string, unknown> | null | undefined): string {
+  const from = typeof metadata?.start_date === 'string' ? metadata.start_date : null
+  const to = typeof metadata?.end_date === 'string' ? metadata.end_date : null
+  const range = formatDateRange(from, to)
+  return range ? `Raniji zahtev za ${range}` : 'Raniji zahtev'
+}
+
+/**
+ * Listing page: may the renter send a new request although a thread exists?
+ * Only once the thread is known to be loaded and its booking is finished.
+ */
+export function canRequestListingAgain(input: {
+  conversationId: string | null
+  fetchSucceeded: boolean
+  bookingStatus: string | null | undefined
+}): boolean {
+  return (
+    Boolean(input.conversationId) &&
+    input.fetchSucceeded &&
+    !isActiveBookingStatus(input.bookingStatus)
+  )
+}
+
+/** Note shown in the thread banner after the viewer has left their review. */
+export function reviewSubmittedNote(reviewsPublished: boolean | undefined): string {
+  return reviewsPublished
+    ? 'Obe ocene su objavljene. Hvala!'
+    : 'Ocena je poslata. Objavljuje se kada i druga strana oceni.'
+}
+
+/** The owner's counter-proposal on an open request, if the renter has not answered yet. */
+export function pendingDateProposal(booking: {
+  status: string
+  proposed_start_date?: string | null
+  proposed_end_date?: string | null
+}): { start: string; end: string } | null {
+  if (booking.status !== 'requested') return null
+  if (!booking.proposed_start_date || !booking.proposed_end_date) return null
+  return { start: booking.proposed_start_date, end: booking.proposed_end_date }
+}
+
+/**
+ * "Pošalji predlog" needs two dates that differ from what the renter asked
+ * for (and from a proposal already on the table) - proposing the same term
+ * back only adds a step.
+ */
+export function isNewProposal(
+  from: string | null,
+  to: string | null,
+  booking: {
+    start_date: string | null
+    end_date: string | null
+    proposed_start_date?: string | null
+    proposed_end_date?: string | null
+  }
+): boolean {
+  if (!from || !to) return false
+  if (from === booking.start_date && to === booking.end_date) return false
+  if (from === booking.proposed_start_date && to === booking.proposed_end_date) return false
+  return true
+}
+
+type ReviewStateBooking = {
+  id: string
+  status: string
+  viewer_has_reviewed?: boolean
+  reviews_published?: boolean
+}
+
+/**
+ * The booking moves to "rated" with the first review, so "Ocenjeno" showed up
+ * while one side still had to rate. Label it by what is actually left.
+ */
+export function ratedStatusPill(booking: ReviewStateBooking): BookingPill | null {
+  if (booking.status !== 'rated') return null
+  if (booking.reviews_published) return { label: 'Ocenjeno', tone: 'done' }
+  if (booking.viewer_has_reviewed) return { label: 'Čeka drugu ocenu', tone: 'wait' }
+  return { label: 'Čeka tvoju ocenu', tone: 'wait' }
+}
+
+/**
+ * The database writes "Ocena je ostavljena." without saying whose; the reader
+ * knows whether it was theirs. Only rewritten for the booking the thread is
+ * about - an older rental in the same thread keeps the stored text.
+ */
+export function reviewSystemMessageText(
+  message: { type: string; body: string | null; metadata: Record<string, unknown> | null },
+  booking: ReviewStateBooking | null
+): string | null {
+  if (message.type !== 'booking_rated') return message.body
+  if (message.metadata?.published === true) return message.body
+  if (!booking || message.metadata?.booking_id !== booking.id) return message.body
+  if (booking.reviews_published) return 'Prva ocena je ostavljena.'
+  if (booking.viewer_has_reviewed) {
+    return 'Tvoja ocena je sačuvana. Objavljuje se kada i druga strana oceni.'
+  }
+  return 'Druga strana je ocenila. Ostavi i ti ocenu.'
 }

@@ -27,6 +27,7 @@ export function LocationsStep({
         Tačna adresa se ne prikazuje pre nego što prihvatiš zahtev za rezervaciju.{' '}
         {/* Opens in the support sheet over the half-filled form, rather than
             in the new tab this used to need. */}
+        {/* eslint-disable-next-line @next/next/no-html-link-for-pages -- the support sheet intercepts this plain link */}
         <a
           href="/support/pickup-and-return"
           data-testid="pickup-help-link"
@@ -62,9 +63,15 @@ export function LocationsStep({
                     checked={checked}
                     onCheckedChange={(value) => onToggle(location.id, value === true)}
                     className="mt-0.5"
+                    aria-labelledby={`location-option-${location.id}`}
                   />
                   <span>
-                    <span className="block font-medium text-card-foreground">{location.label}</span>
+                    <span
+                      id={`location-option-${location.id}`}
+                      className="block font-medium text-card-foreground"
+                    >
+                      {location.label}
+                    </span>
                     <span className="block text-[13px] text-muted-foreground">
                       {location.street}, {location.city}
                     </span>

@@ -70,7 +70,7 @@ export async function GET(request: NextRequest) {
     return apiError(500, ERROR_CODES.INTERNAL, 'Nešto je krenulo naopako.')
   }
 
-  let rows = (nearby.data ?? []) as SearchRow[]
+  const rows = (nearby.data ?? []) as SearchRow[]
 
   if (hasCenter && rows.length < limit) {
     const countrywide = await fetchPage(null)

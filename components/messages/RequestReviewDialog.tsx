@@ -5,6 +5,7 @@ import { ArrowRightIcon, ClockIcon, HandshakeIcon, XIcon } from 'lucide-react'
 
 import DateRangePicker from '@/components/search/DateRangePicker'
 import { Button } from '@/components/ui/button'
+import { Textarea } from '@/components/ui/textarea'
 import {
   Dialog,
   DialogContent,
@@ -15,14 +16,19 @@ import {
 import { useRespondToBookingRequest } from '@/hooks/bookings'
 import { useMediaQuery } from '@/hooks/search'
 import { formatTicketDate } from '@/lib/messages/booking-steps'
+import { isNewProposal, pendingDateProposal } from '@/lib/messages/messages.helpers'
 import {
   bookingDurationLabel,
+  DECLINE_REASON_MAX,
   ownerReviewMoney,
   pendingRequestBannerDetail,
+  ticketPriceBreakdownLabel,
 } from '@/lib/messages/request-review.helpers'
 import { ApiError } from '@/lib/search'
 import { formatPriceMinor } from '@/lib/search/search.helpers'
 import type { ConversationBookingSummary, ConversationListing } from '@/types/message'
+
+export type RequestReviewMode = 'review' | 'propose' | 'decline'
 
 export function PendingRequestBanner({
   booking,
@@ -58,27 +64,33 @@ function RequestReviewActions({
   busy,
   acceptPending,
   proposePending,
+  declinePending,
   error,
   mode,
   canSubmitPropose,
   canAccept,
+  hasProposal = false,
   onAccept,
   onDecline,
   onOpenPropose,
   onSubmitPropose,
+  onConfirmDecline,
   onBack,
 }: {
   busy: boolean
   acceptPending: boolean
   proposePending: boolean
+  declinePending: boolean
   error: string | null
-  mode: 'review' | 'propose'
+  mode: RequestReviewMode
   canSubmitPropose: boolean
   canAccept: boolean
+  hasProposal?: boolean
   onAccept: () => void
   onDecline: () => void
   onOpenPropose: () => void
   onSubmitPropose: () => void
+  onConfirmDecline: () => void
   onBack: () => void
 }) {
   return (
@@ -101,7 +113,9 @@ function RequestReviewActions({
           </Button>
           {!canAccept ? (
             <p className="m-0 text-[12.5px] text-muted-foreground">
-              Prihvatanjem se rezerviše termin, pa prvo predloži datume.
+              {hasProposal
+                ? 'Zakupac još odgovara na tvoj predlog datuma.'
+                : 'Prihvatanjem se rezerviše termin, pa prvo predloži datume.'}
             </p>
           ) : null}
           <div className="grid grid-cols-2 gap-2">
@@ -124,6 +138,22 @@ function RequestReviewActions({
               Odbij
             </Button>
           </div>
+        </>
+      ) : mode === 'decline' ? (
+        <>
+          <Button
+            data-testid="request-decline-confirm"
+            variant="destructive"
+            disabled={busy}
+            loading={declinePending}
+            onClick={onConfirmDecline}
+            className="h-11"
+          >
+            Odbij zahtev
+          </Button>
+          <Button variant="secondary" className="h-11" disabled={busy} onClick={onBack}>
+            Nazad
+          </Button>
         </>
       ) : (
         <>
@@ -156,11 +186,13 @@ function RequestReviewPanel({
   showClose,
   onClose,
   onDatesChange,
+  reason,
+  onReasonChange,
   actions,
 }: {
   booking: ConversationBookingSummary
   listing: ConversationListing
-  mode: 'review' | 'propose'
+  mode: RequestReviewMode
   from: string | null
   to: string | null
   isDesktop: boolean
@@ -168,6 +200,8 @@ function RequestReviewPanel({
   showClose: boolean
   onClose: () => void
   onDatesChange: (from: string | null, to: string | null) => void
+  reason: string
+  onReasonChange: (reason: string) => void
   actions: ReactNode
 }) {
   const fromLabel = formatTicketDate(booking.start_date)
@@ -241,7 +275,13 @@ function RequestReviewPanel({
                 {money.dailyMinor && money.days ? (
                   <div className="flex justify-between gap-3">
                     <dt className="m-0 text-muted-foreground">
-                      {formatPriceMinor(money.dailyMinor)} × {bookingDurationLabel(money.days)}
+                      {ticketPriceBreakdownLabel(
+                        money.dailyMinor,
+                        money.days,
+                        money.rentalMinor,
+                        formatPriceMinor,
+                        bookingDurationLabel
+                      )}
                     </dt>
                     <dd className="m-0">{formatPriceMinor(money.rentalMinor)}</dd>
                   </div>
@@ -264,6 +304,31 @@ function RequestReviewPanel({
               </p>
             </div>
           </>
+        ) : mode === 'decline' ? (
+          <div className="grid gap-2" data-testid="request-decline-panel">
+            <p className="m-0 text-[15px] font-semibold text-card-foreground">Odbiti zahtev?</p>
+            <p className="m-0 text-[13px] text-muted-foreground">
+              {fromLabel && toLabel
+                ? `Termin ${fromLabel} → ${toLabel} ostaje slobodan za druge. `
+                : ''}
+              Zakupac će videti da je zahtev odbijen. Ovo se ne može poništiti.
+            </p>
+            <label htmlFor="decline-reason" className="mt-2 text-[13px] font-medium text-card-foreground">
+              Poruka zakupcu <span className="font-normal text-muted-foreground">(nije obavezno)</span>
+            </label>
+            <Textarea
+              id="decline-reason"
+              data-testid="request-decline-reason"
+              value={reason}
+              maxLength={DECLINE_REASON_MAX}
+              onChange={(event) => onReasonChange(event.target.value)}
+              placeholder="npr. Taj vikend je predmet već zauzet, javi se za sledeći."
+              rows={3}
+            />
+            <p className="m-0 text-right text-[11.5px] text-muted-foreground">
+              {reason.length}/{DECLINE_REASON_MAX}
+            </p>
+          </div>
         ) : (
           <DateRangePicker
             layout={isDesktop ? 'split' : 'stack'}
@@ -290,18 +355,20 @@ export function RequestReviewDialog({
   onOpenChange: (open: boolean) => void
   booking: ConversationBookingSummary
   listing: ConversationListing
-  initialMode?: 'review' | 'propose'
+  initialMode?: RequestReviewMode
 }) {
   const isDesktop = useMediaQuery('(min-width: 768px)')
   const respond = useRespondToBookingRequest()
-  const [mode, setMode] = useState<'review' | 'propose'>(initialMode)
+  const [mode, setMode] = useState<RequestReviewMode>(initialMode)
   const [from, setFrom] = useState<string | null>(booking.start_date)
   const [to, setTo] = useState<string | null>(booking.end_date)
   const [error, setError] = useState<string | null>(null)
+  const [reason, setReason] = useState('')
 
   useEffect(() => {
     if (!open) return
     setMode(initialMode)
+    setReason('')
     setFrom(booking.start_date)
     setTo(booking.end_date)
     setError(null)
@@ -313,6 +380,7 @@ export function RequestReviewDialog({
     if (!next) {
       setMode('review')
       setError(null)
+      setReason('')
       setFrom(booking.start_date)
       setTo(booking.end_date)
     }
@@ -331,6 +399,7 @@ export function RequestReviewDialog({
         action,
         startDate: action === 'propose' ? from : null,
         endDate: action === 'propose' ? to : null,
+        reason: action === 'decline' ? reason.trim() || null : null,
       },
       {
         onSuccess: () => handleOpenChange(false),
@@ -348,19 +417,25 @@ export function RequestReviewDialog({
   const actions = (
     <RequestReviewActions
       busy={busy}
-      acceptPending={respond.isPending && respond.variables?.action !== 'propose'}
+      acceptPending={respond.isPending && respond.variables?.action === 'accept'}
       proposePending={respond.isPending && respond.variables?.action === 'propose'}
+      declinePending={respond.isPending && respond.variables?.action === 'decline'}
       error={error}
       mode={mode}
-      canSubmitPropose={Boolean(from && to)}
-      canAccept={Boolean(booking.start_date && booking.end_date)}
+      canSubmitPropose={isNewProposal(from, to, booking)}
+      canAccept={Boolean(booking.start_date && booking.end_date) && !pendingDateProposal(booking)}
+      hasProposal={Boolean(pendingDateProposal(booking))}
       onAccept={() => handleRespond('accept')}
-      onDecline={() => handleRespond('decline')}
+      onDecline={() => {
+        setError(null)
+        setMode('decline')
+      }}
       onOpenPropose={() => {
         setError(null)
         setMode('propose')
       }}
       onSubmitPropose={() => handleRespond('propose')}
+      onConfirmDecline={() => handleRespond('decline')}
       onBack={() => setMode('review')}
     />
   )
@@ -380,6 +455,8 @@ export function RequestReviewDialog({
         setFrom(nextFrom)
         setTo(nextTo)
       }}
+      reason={reason}
+      onReasonChange={setReason}
       actions={actions}
     />
   )

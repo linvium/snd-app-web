@@ -71,7 +71,9 @@ export function buildPriceTiers(prices: ListingPrices): ListingPriceTier[] {
         days: row.days,
         label: row.label,
         amount_minor: row.minor,
-        per_day_minor: Math.floor(row.minor / row.days),
+        // Rounded up to the para: the advertised daily rate must never be
+        // below what the package actually costs (4.160 / 7 = 594,29, not 594,28).
+        per_day_minor: Math.ceil(row.minor / row.days),
         saving_percent: savingPercent > 0 ? savingPercent : null,
       }
     })

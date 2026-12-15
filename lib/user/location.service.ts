@@ -1,5 +1,6 @@
 import { toSerbianLatin } from '@/lib/geo/script.helpers'
 import { createClient } from '@/lib/supabase/client'
+import { fuzzCoordinates, locationInUseMessage } from '@/lib/user/location.fuzz'
 import type { SndLocation, AddLocationInput } from '@/types'
 
 function latinizeLocation(location: SndLocation): SndLocation {
@@ -11,17 +12,6 @@ function latinizeLocation(location: SndLocation): SndLocation {
 }
 
 const getClient = () => createClient()
-
-/** Fuzz coordinates by 200–500m (computed once on save) */
-function fuzzCoordinates(lat: number, lng: number): { approxLat: number; approxLng: number } {
-  const angle = Math.random() * 2 * Math.PI
-  // 200–500m in degrees (≈ 0.002–0.005 degrees)
-  const distance = (200 + Math.random() * 300) / 111320
-  return {
-    approxLat: lat + distance * Math.cos(angle),
-    approxLng: lng + distance * Math.sin(angle),
-  }
-}
 
 export const locationService = {
   getLocations: async (): Promise<SndLocation[]> => {
@@ -93,12 +83,44 @@ export const locationService = {
   deleteLocation: async (locationId: string): Promise<void> => {
     const supabase = getClient()
 
-    const { error } = await supabase
+    // A live listing must keep a pickup point: deleting the location it uses
+    // left the listing pointing at a deleted row.
+    const { data: links, error: linkError } = await supabase
+      .from('listing_locations')
+      .select('listing_id, listings!inner(title, status, deleted_at)')
+      .eq('location_id', locationId)
+
+    if (linkError) throw linkError
+    const blocking = (links ?? [])
+      .map((row) => (row as unknown as { listings: { title: string | null; status: string; deleted_at: string | null } }).listings)
+      .filter(
+        (listing) =>
+          listing && (listing.status === 'published' || listing.status === 'paused') && !listing.deleted_at
+      )
+    if (blocking.length > 0) {
+      throw new Error(locationInUseMessage(blocking.map((listing) => listing.title ?? 'Oglas')))
+    }
+
+    const { data: removed, error } = await supabase
       .from('locations')
-      .update({ deleted_at: new Date().toISOString() })
+      .update({ deleted_at: new Date().toISOString(), is_default: false })
       .eq('id', locationId)
+      .select('user_id, is_default')
+      .maybeSingle()
 
     if (error) throw error
+
+    // Deleting the default must not leave the user without one.
+    const wasDefault = (removed as { is_default?: boolean } | null)?.is_default
+    const { data: remaining } = await supabase
+      .from('locations')
+      .select('id, is_default')
+      .is('deleted_at', null)
+      .order('created_at', { ascending: true })
+    const rows = (remaining ?? []) as { id: string; is_default: boolean }[]
+    if ((wasDefault || !rows.some((row) => row.is_default)) && rows.length > 0) {
+      await supabase.from('locations').update({ is_default: true }).eq('id', rows[0].id)
+    }
   },
 
   setDefaultLocation: async (locationId: string): Promise<void> => {

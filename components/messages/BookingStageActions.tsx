@@ -1,11 +1,13 @@
 'use client'
 
 import { useState } from 'react'
-import { PackageCheckIcon, StarIcon, UndoDotIcon } from 'lucide-react'
+import { CalendarClockIcon, PackageCheckIcon, StarIcon, UndoDotIcon } from 'lucide-react'
 
 import { Button } from '@/components/ui/button'
 import { useRespondToBookingRequest } from '@/hooks/bookings'
+import { handoverAvailableFrom, isTooEarlyForHandover, localTodayIso } from '@/lib/bookings'
 import { formatTicketDate } from '@/lib/messages/booking-steps'
+import { pendingDateProposal, reviewSubmittedNote } from '@/lib/messages/messages.helpers'
 import { ApiError } from '@/lib/search'
 import type { ConversationBookingSummary, ConversationRole } from '@/types'
 
@@ -28,7 +30,9 @@ export function BookingStageActions({
   const respond = useRespondToBookingRequest()
   const [error, setError] = useState<string | null>(null)
 
-  const move = (action: 'mark_picked_up' | 'mark_returned') => {
+  const move = (
+    action: 'mark_picked_up' | 'mark_returned' | 'accept_proposal' | 'decline_proposal'
+  ) => {
     setError(null)
     respond.mutate(
       { bookingId: booking.id, action },
@@ -45,19 +49,66 @@ export function BookingStageActions({
   }
 
   const status = booking.status
+  // Handover can be marked from the day before the term starts (an evening
+  // pickup), not earlier - a booking for next week was walked all the way to
+  // "rated" before its first day. The database enforces the same rule.
+  const pickupFrom = handoverAvailableFrom(booking.start_date)
+  const tooEarlyForPickup = isTooEarlyForHandover(booking.start_date, localTodayIso())
 
   let content: React.ReactNode = null
+  const proposal = pendingDateProposal(booking)
+  const proposalLabel = proposal
+    ? `${formatTicketDate(proposal.start)} → ${formatTicketDate(proposal.end)}`
+    : null
 
-  if (status === 'booked' && role === 'owner') {
+  if (proposal && role === 'renter') {
+    content = (
+      <>
+        <Note icon={<CalendarClockIcon className="size-4" aria-hidden />}>
+          Vlasnik predlaže druge datume: <strong className="font-semibold">{proposalLabel}</strong>
+        </Note>
+        <div className="flex gap-2">
+          <Button
+            size="sm"
+            variant="secondary"
+            data-testid="proposal-decline"
+            disabled={respond.isPending}
+            loading={respond.isPending && respond.variables?.action === 'decline_proposal'}
+            onClick={() => move('decline_proposal')}
+          >
+            Odbij predlog
+          </Button>
+          <Button
+            size="sm"
+            data-testid="proposal-accept"
+            disabled={respond.isPending}
+            loading={respond.isPending && respond.variables?.action === 'accept_proposal'}
+            onClick={() => move('accept_proposal')}
+            className="bg-brand-500 hover:bg-brand-600"
+          >
+            Prihvati predlog
+          </Button>
+        </div>
+      </>
+    )
+  } else if (proposal && role === 'owner') {
+    content = (
+      <Note icon={<CalendarClockIcon className="size-4" aria-hidden />}>
+        Predložio si {proposalLabel}. Čeka se odgovor zakupca.
+      </Note>
+    )
+  } else if (status === 'booked' && role === 'owner') {
     content = (
       <>
         <Note icon={<PackageCheckIcon className="size-4" aria-hidden />}>
-          Rezervisano. Označi preuzimanje kada predaš predmet.
+          {tooEarlyForPickup && pickupFrom
+            ? `Rezervisano. Preuzimanje možeš označiti od ${formatTicketDate(pickupFrom)}.`
+            : 'Rezervisano. Označi preuzimanje kada predaš predmet.'}
         </Note>
         <Button
           size="sm"
           data-testid="stage-picked-up"
-          disabled={respond.isPending}
+          disabled={respond.isPending || tooEarlyForPickup}
           onClick={() => move('mark_picked_up')}
           className="bg-brand-500 hover:bg-brand-600"
         >
@@ -117,7 +168,7 @@ export function BookingStageActions({
   } else if (status === 'rated' || status === 'returned') {
     content = (
       <Note icon={<StarIcon className="size-4" aria-hidden />}>
-        Ocena je poslata. Objavljuje se kada i druga strana oceni.
+        {reviewSubmittedNote(booking.reviews_published)}
       </Note>
     )
   }

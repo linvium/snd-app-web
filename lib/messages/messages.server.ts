@@ -1,6 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 
 import { apiError, ERROR_CODES } from '@/lib/api/response'
+import { rateLimitResponse } from '@/lib/api/rate-limit'
 import { validateMessageBody } from '@/lib/bookings/bookings.validation'
 import { conversationPartyLabel, MESSAGE_MUTATION_WINDOW_EXPIRED, sortConversationsForInbox } from '@/lib/messages/messages.helpers'
 import type {
@@ -10,6 +11,7 @@ import type {
   Message,
   MessageType,
 } from '@/types/message'
+import { expireStaleRequests } from '@/lib/bookings/bookings.expiry'
 
 const CONVERSATION_COLUMNS =
   'id, listing_id, renter_id, owner_id, booking_id, last_message_at, last_message_preview, renter_unread_count, owner_unread_count'
@@ -70,6 +72,8 @@ function messageRpcError(
   notFoundMessage: string
 ) {
   const message = error.message ?? ''
+  const limited = rateLimitResponse(error)
+  if (limited) return limited
   if (message.includes('UNAUTHENTICATED')) {
     return apiError(401, ERROR_CODES.UNAUTHENTICATED, 'Prijavi se da nastaviš.')
   }
@@ -126,14 +130,14 @@ async function hydrateConversations(
       ? supabase
           .from('bookings')
           .select(
-            'id, reference, start_date, end_date, days_count, status, rental_price_minor, requested_at, accepted_at, booked_at, picked_up_at, returned_at, rated_at'
+            'id, reference, start_date, end_date, days_count, status, rental_price_minor, requested_at, accepted_at, booked_at, picked_up_at, returned_at, rated_at, proposed_start_date, proposed_end_date'
           )
           .in('id', bookingIds)
       : Promise.resolve({ data: [] }),
     bookingIds.length > 0
       ? supabase
           .from('reviews')
-          .select('booking_id')
+          .select('booking_id, is_published')
           .in('booking_id', bookingIds)
           .eq('author_id', userId)
       : Promise.resolve({ data: [] }),
@@ -169,8 +173,10 @@ async function hydrateConversations(
     }>).map((row) => [row.user_id, row])
   )
 
-  const reviewedBookings = new Set(
-    ((viewerReviews ?? []) as Array<{ booking_id: string }>).map((row) => row.booking_id)
+  const viewerReviewRows = (viewerReviews ?? []) as Array<{ booking_id: string; is_published?: boolean | null }>
+  const reviewedBookings = new Set(viewerReviewRows.map((row) => row.booking_id))
+  const publishedReviewBookings = new Set(
+    viewerReviewRows.filter((row) => row.is_published === true).map((row) => row.booking_id)
   )
 
   const bookingById = new Map(
@@ -190,7 +196,10 @@ async function hydrateConversations(
         picked_up_at: (row.picked_up_at as string | null) ?? null,
         returned_at: (row.returned_at as string | null) ?? null,
         rated_at: (row.rated_at as string | null) ?? null,
+        proposed_start_date: (row.proposed_start_date as string | null) ?? null,
+        proposed_end_date: (row.proposed_end_date as string | null) ?? null,
         viewer_has_reviewed: reviewedBookings.has(row.id as string),
+        reviews_published: publishedReviewBookings.has(row.id as string),
       } satisfies ConversationBookingSummary,
     ])
   )
@@ -244,6 +253,7 @@ export async function listConversations(
   supabase: SupabaseClient,
   userId: string
 ): Promise<ConversationSummary[] | { response: ReturnType<typeof apiError> }> {
+  await expireStaleRequests(supabase)
   const { data, error } = await supabase
     .from('conversations')
     .select(CONVERSATION_COLUMNS)
@@ -286,6 +296,7 @@ export async function getConversationThread(
   userId: string,
   conversationId: string
 ): Promise<ConversationThread | { response: ReturnType<typeof apiError> }> {
+  await expireStaleRequests(supabase)
   const { data: row, error } = await supabase
     .from('conversations')
     .select(CONVERSATION_COLUMNS)
